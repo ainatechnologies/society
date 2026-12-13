@@ -86,7 +86,8 @@ pub(super) fn deliberate(w: &mut World, id: CitizenId, school: Option<BusinessId
                 .filter(|bond| w.tick.0.saturating_sub(bond.last_interaction.0) >= 8)
                 .filter(|bond| {
                     let target = w.citizen(bond.to);
-                    target.is_ai()
+                    target.is_resident()
+                        && target.is_ai()
                         && target.activity != Activity::Sleeping
                         && target.activity != Activity::Working
                         && (target.location == c.location || target.location == Location::Square)
@@ -171,7 +172,7 @@ fn percent(value: f64) -> u8 {
     (value.clamp(0.0, 1.0) * 100.0) as u8
 }
 
-fn relocation(w: &World, id: CitizenId) -> Option<HouseholdId> {
+pub(crate) fn relocation(w: &World, id: CitizenId) -> Option<HouseholdId> {
     let c = w.citizen(id);
     let home = &w.households[c.household.idx()];
     if !c.is_adult(w.tick) || home.members.len() != 1 || home.rent_arrears_months == 0 {
@@ -181,7 +182,10 @@ fn relocation(w: &World, id: CitizenId) -> Option<HouseholdId> {
     w.social
         .outgoing(id)
         .filter(|bond| {
-            bond.has(Tie::Family) && bond.trust >= 0.4 && w.social.trust(bond.to, id) >= 0.4
+            w.citizen(bond.to).is_resident()
+                && bond.has(Tie::Family)
+                && bond.trust >= 0.4
+                && w.social.trust(bond.to, id) >= 0.4
         })
         .map(|bond| &w.households[w.citizen(bond.to).household.idx()])
         .filter(|target| {

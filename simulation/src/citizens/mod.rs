@@ -1,6 +1,7 @@
 //! Citizen state. Human-controlled and AI citizens share this one representation;
 //! only the [`Controller`] differs.
 
+pub mod population;
 mod routine;
 pub use routine::RoutinePhase;
 
@@ -259,6 +260,8 @@ pub struct Citizen {
     pub partner: Option<Partner>,
     pub applications_today: u32,
     pub stats: CitizenStats,
+    #[serde(default, skip_serializing_if = "population::LifeHistory::is_empty")]
+    pub population: population::LifeHistory,
 }
 
 pub enum AutonomyMode {
@@ -275,6 +278,10 @@ impl Citizen {
         format!("{} {}", self.given_name, self.family_name)
     }
     pub fn age_years(&self, t: Tick) -> u32 {
+        if let Some(age) = self.population.frozen_age {
+            return age;
+        }
+        let t = self.population.exit.map_or(t, |exit| t.min(exit.at));
         ((t.day_index() as i64 - self.birth_day) / DAYS_PER_YEAR as i64).max(0) as u32
     }
     pub fn is_adult(&self, t: Tick) -> bool {
@@ -286,7 +293,13 @@ impl Citizen {
     pub fn is_ai(&self) -> bool {
         matches!(self.controller, Controller::Ai)
     }
+    pub fn is_resident(&self) -> bool {
+        self.population.exit.is_none()
+    }
     pub fn autonomy(&self) -> AutonomyMode {
+        if !self.is_resident() {
+            return AutonomyMode::None;
+        }
         match &self.controller {
             Controller::Ai => AutonomyMode::Full,
             Controller::Human { online: true, .. } => AutonomyMode::None,

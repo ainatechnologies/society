@@ -119,6 +119,11 @@ pub fn new_citizen(
         partner: None,
         applications_today: 0,
         stats: CitizenStats::default(),
+        population: population::LifeHistory {
+            frozen_age: (w.config.population_dynamics && fidelity == Fidelity::Human)
+                .then_some(age),
+            ..Default::default()
+        },
     };
     w.citizens.push(c);
     w.households[household.idx()].members.push(id);
@@ -156,7 +161,11 @@ pub fn new_property(
     monthly_rent: Money,
 ) -> PropertyId {
     let id = PropertyId(w.properties.len() as u32);
-    let address = names::address(&mut w.rng, id.idx() + 1);
+    let mut address = names::address(&mut w.rng, id.idx() + 1);
+    if w.config.population_dynamics {
+        let district = ["Purana Pul", "Nahr Kinara", "Shahi Bagh"][id.idx() % 3];
+        address = address.replace(", Purana Pul", &format!(", {district}"));
+    }
     w.properties.push(Property {
         id,
         address,
@@ -238,10 +247,11 @@ pub fn generate(config: SimConfig) -> World {
         } else {
             (PropertyOwner::Municipality, residential_rent(size as u32))
         };
+        let spare_room = u32::from(w.config.population_dynamics && size >= 2);
         let home = new_property(
             &mut w,
             PropertyKind::Residential {
-                capacity: (size as u32).max(2),
+                capacity: (size as u32).max(2) + spare_room,
             },
             owner,
             rent,

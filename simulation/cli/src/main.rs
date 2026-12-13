@@ -1,6 +1,8 @@
 //! `society-sim`: headless runner for the SOCIETY engine.
 
 use clap::{Parser, Subcommand};
+use society_sim::citizens::population;
+use society_sim::time::DAYS_PER_YEAR;
 use society_sim::{
     config, invariants, metrics::DailySample, narratives::chronicle, persistence, views, SimConfig,
     World,
@@ -29,6 +31,8 @@ enum Cmd {
         citizens: u32,
         #[arg(long, default_value = "baseline")]
         scenario: String,
+        #[arg(long)]
+        no_population_dynamics: bool,
         #[arg(long)]
         out: PathBuf,
     },
@@ -75,6 +79,8 @@ enum Cmd {
         days: u64,
         #[arg(long, default_value = "baseline")]
         scenario: String,
+        #[arg(long)]
+        no_population_dynamics: bool,
         /// Write a save at the end.
         #[arg(long)]
         out: Option<PathBuf>,
@@ -148,9 +154,12 @@ fn main() {
             seed,
             citizens,
             scenario,
+            no_population_dynamics,
             out,
         } => {
-            let w = society_sim::generator::generate(scenario_config(&scenario, seed, citizens));
+            let mut cfg = scenario_config(&scenario, seed, citizens);
+            cfg.population_dynamics = !no_population_dynamics;
+            let w = society_sim::generator::generate(cfg);
             save(&w, &out);
             println!(
                 "{}",
@@ -224,10 +233,12 @@ fn main() {
             citizens,
             days,
             scenario,
+            no_population_dynamics,
             out,
             csv,
         } => {
-            let cfg = scenario_config(&scenario, seed, citizens);
+            let mut cfg = scenario_config(&scenario, seed, citizens);
+            cfg.population_dynamics = !no_population_dynamics;
             let gen_start = Instant::now();
             let mut w = society_sim::generator::generate(cfg);
             println!(
@@ -238,6 +249,10 @@ fn main() {
             println!("{HEADER}");
             let start = Instant::now();
             let mut violations = 0usize;
+            let mut period_start = 0;
+            if w.config.population_dynamics {
+                println!("Age pyramid bands: 0-17, 18-34, 35-49, 50-64, 65+");
+            }
             for day in 1..=days {
                 w.run_days(1);
                 if day % 30 == 0 || day == days {
@@ -248,11 +263,26 @@ fn main() {
                     violations += v.len();
                     println!("{}", row(w.metrics.daily.last().unwrap()));
                 }
+                if w.config.population_dynamics && (day % DAYS_PER_YEAR == 0 || day == days) {
+                    let report = population::report(&w, period_start);
+                    let net = i64::from(report.immigrants) - i64::from(report.emigrants);
+                    println!(
+                        "Population through day {day}: {} | births={} deaths={} immigration={} emigration={} net={net:+} | age pyramid={:?}",
+                        w.population(), report.births, report.deaths, report.immigrants, report.emigrants, report.age_pyramid
+                    );
+                    period_start = day;
+                }
             }
             let secs = start.elapsed().as_secs_f64();
             let hours = days * 24;
             println!();
-            println!("simulated {days} days ({hours} ticks) in {secs:.2}s = {:.0} ticks/s, {:.0} citizen-hours/s", hours as f64 / secs, hours as f64 * w.citizens.len() as f64 / secs);
+            let citizen_hours = w
+                .metrics
+                .daily
+                .iter()
+                .map(|sample| u64::from(sample.population) * 24)
+                .sum::<u64>();
+            println!("simulated {days} days ({hours} ticks) in {secs:.2}s = {:.0} ticks/s, {:.0} citizen-hours/s", hours as f64 / secs, citizen_hours as f64 / secs);
             println!(
                 "events: {} total; by kind: {:?}",
                 w.events.len(),

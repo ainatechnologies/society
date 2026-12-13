@@ -1,0 +1,15 @@
+scenario=baseline seed=1 citizens=1000 generated in 0.01s
+Age pyramid bands: 0-17, 18-34, 35-49, 50-64, 65+
+Population through day 360: 1017 | births=20 deaths=2 immigration=0 emigration=1 net=-1 | age pyramid=[352, 254, 248, 127, 36]
+Population through day 720: 1097 | births=72 deaths=4 immigration=12 emigration=0 net=+12 | age pyramid=[411, 258, 255, 139, 34]
+Population through day 1080: 1135 | births=25 deaths=5 immigration=18 emigration=0 net=+18 | age pyramid=[419, 263, 260, 154, 39]
+Population through day 1440: 1166 | births=13 deaths=3 immigration=21 emigration=0 net=+21 | age pyramid=[421, 270, 268, 168, 39]
+Population through day 1800: 1182 | births=6 deaths=5 immigration=15 emigration=0 net=+15 | age pyramid=[410, 278, 277, 179, 38]
+Population through day 2160: 1192 | births=3 deaths=1 immigration=8 emigration=0 net=+8 | age pyramid=[392, 281, 287, 193, 39]
+Population through day 2520: 1199 | births=1 deaths=4 immigration=10 emigration=0 net=+10 | age pyramid=[378, 275, 303, 202, 41]
+Population through day 2880: 1202 | births=3 deaths=5 immigration=5 emigration=0 net=+5 | age pyramid=[368, 268, 304, 216, 46]
+Population through day 3240: 1206 | births=7 deaths=6 immigration=3 emigration=0 net=+3 | age pyramid=[358, 276, 295, 227, 50]
+Population through day 3600: 1208 | births=5 deaths=7 immigration=4 emigration=0 net=+4 | age pyramid=[338, 282, 294, 231, 63]
+simulated 3600 days (86400 ticks) in 34.85s = 2479 ticks/s, 2853784 citizen-hours/s
+save/restore: 72.4 MB in 2.30s, hash 32721964618fabc2 -> 32721964618fabc2 (identical)
+invariant violations: 0

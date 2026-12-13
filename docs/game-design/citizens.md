@@ -1,5 +1,39 @@
 # Citizen routines and autonomy
 
+## Population dynamics
+
+The engine defaults to no demographic changes. Headless `new` and `soak` opt in unless
+`--no-population-dynamics` is passed; `run` honors the save's setting. Human ages are
+held fixed when dynamics are enabled, including while offline. AI ageing uses the shared
+360-day calendar. Leave the setting off for persistent multiplayer.
+
+- Married AI adults sharing a home can conceive if housing has room and their household
+  can afford another member. After 270 days a newborn joins the household with a new
+  citizen ID and both parent links, even if the other parent has since died.
+- Monthly AI mortality depends on age, hunger and housing stress. Ambient citizens are
+  sampled as cohorts by age and stress. Departures retain stable IDs for history but
+  no longer participate in city life.
+- Surviving household members retain their estate. Otherwise a death settles cash and
+  titles to a living relative's household or the municipality. Businesses close via
+  the economy's existing final-payroll and liquidation path. Orphan siblings move
+  together to a suitable AI relative's household where possible; otherwise they keep
+  their home and estate, with pantry purchases made on their behalf.
+- Affordable vacant homes and job prospects attract incoming workers, who bring
+  savings through the external ledger account. Long-term unemployed AI adults living
+  alone may leave when the labor market and living costs are unfavorable. The same
+  cheaper-family-home relocation used by autonomy gives them a local alternative.
+  Headless housing uses Purana Pul, Nahr Kinara and Shahi Bagh address districts.
+
+Run ten in-world years with:
+
+```sh
+cargo run --release -p society-sim-cli -- soak --seed 1 --citizens 1000 --days 3600
+```
+
+See [sample output](../../simulation/src/citizens/docs/population-soak.txt).
+
+## Scope of daily autonomy
+
 Sections 9.1–9.3 run inside the headless `society-sim` engine. There is no separate citizen world or random generator: hourly routines use the engine calendar and discretionary choices draw from the saved `World::rng`.
 
 ## State and fidelity

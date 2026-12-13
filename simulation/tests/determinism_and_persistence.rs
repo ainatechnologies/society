@@ -28,12 +28,12 @@ fn restore_continues_identically() {
 }
 
 #[test]
-fn new_saves_use_v2_and_preserve_daily_life() {
+fn new_saves_use_v3_and_preserve_daily_life() {
     let mut w = common::world(3, 100);
     w.citizens[0].stats.life.training_hours = 7;
     let serialized = save_string(&w).unwrap();
     let envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(envelope.format_version, 2);
+    assert_eq!(envelope.format_version, 3);
     assert_eq!(
         load_str(&serialized).unwrap().citizens[0]
             .stats
@@ -60,7 +60,22 @@ fn v1_saves_without_daily_life_load_and_upgrade_on_write() {
     assert_eq!(state_hash(&restored), state_hash(&w));
     let upgraded: persistence::SaveEnvelope =
         serde_json::from_str(&save_string(&restored).unwrap()).unwrap();
-    assert_eq!(upgraded.format_version, 2);
+    assert_eq!(upgraded.format_version, 3);
+}
+
+#[test]
+fn v2_saves_load_with_population_dynamics_disabled() {
+    let mut w = common::world(3, 100);
+    w.citizens[0].stats.life.training_hours = 7;
+    let mut envelope = persistence::to_envelope(&w).unwrap();
+    assert!(envelope.world["config"]
+        .get("population_dynamics")
+        .is_none());
+    assert!(envelope.world["citizens"][0].get("population").is_none());
+    envelope.format_version = 2;
+    let restored = load_str(&serde_json::to_string(&envelope).unwrap()).unwrap();
+    assert!(!restored.config.population_dynamics);
+    assert_eq!(state_hash(&restored), state_hash(&w));
 }
 
 #[test]

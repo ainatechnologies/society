@@ -76,7 +76,7 @@ pub fn weekly(w: &mut World) {
         let pensioners: Vec<_> = w
             .citizens
             .iter()
-            .filter(|c| c.age_years(tick) >= 65)
+            .filter(|c| c.is_resident() && c.age_years(tick) >= 65)
             .map(|c| c.household)
             .collect();
         for hh in pensioners {
@@ -170,7 +170,7 @@ pub fn monthly(w: &mut World) {
 }
 
 fn rebate_reserve(w: &mut World, budget: Money) {
-    let per_person = budget / (w.citizens.len().max(1) as Money);
+    let per_person = budget / (w.population().max(1) as Money);
     if per_person == 0 {
         return;
     }

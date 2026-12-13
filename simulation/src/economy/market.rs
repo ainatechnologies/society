@@ -353,7 +353,7 @@ pub fn end_of_day(w: &mut World) {
 }
 
 pub(super) fn food_capacity_gap(w: &World, kind: BusinessKind) -> u32 {
-    let people = w.citizens.len() as u32;
+    let people = w.population() as u32;
     let target = match kind {
         BusinessKind::Farm => people.div_ceil(200),
         BusinessKind::Grocer => people.div_ceil(130),
@@ -376,7 +376,7 @@ fn food_supply_strained(w: &World) -> bool {
             .filter(|b| b.kind == BusinessKind::Grocer && b.is_operating())
             .map(|b| u64::from(b.inventory))
             .sum::<u64>()
-            < w.citizens.len() as u64 / 2
+            < w.population() as u64 / 2
 }
 
 fn emergency_food(w: &mut World) {

@@ -28,6 +28,9 @@ const MAX_WEEKLY_HOURS: u32 = 54;
 fn update_needs(w: &mut World) {
     let day = w.tick.day_index();
     for c in &mut w.citizens {
+        if !c.is_resident() {
+            continue;
+        }
         let asleep = c.activity == Activity::Sleeping;
         if asleep {
             c.needs.energy -= 0.12;
@@ -291,6 +294,7 @@ pub fn hourly(w: &mut World) {
     let start = (w.tick.0 as usize * 7919) % n;
     let order: Vec<CitizenId> = (0..n)
         .map(|i| CitizenId(((start + i) % n) as u32))
+        .filter(|id| w.citizen(*id).is_resident())
         .collect();
     let mut working = vec![false; n];
     for &c in &order {
@@ -323,12 +327,24 @@ pub fn hourly(w: &mut World) {
     social::conversations(w);
 }
 
+pub(crate) fn relocate(w: &mut World, id: CitizenId) -> bool {
+    let Some(target) = choices::relocation(w, id) else {
+        return false;
+    };
+    w.move_citizen(id, target);
+    set(w, id, Activity::Leisure, Location::Home(target));
+    true
+}
+
 pub fn daily(w: &mut World) {
     let t = w.tick;
     let day = t.day_index() as i64;
     for ci in 0..w.citizens.len() {
         let c = CitizenId(ci as u32);
         let cit = &w.citizens[ci];
+        if !cit.is_resident() || cit.population.frozen_age.is_some() {
+            continue;
+        }
         let days_alive = day - cit.birth_day;
         if days_alive > 0 && days_alive % DAYS_PER_YEAR as i64 == 0 {
             let age = (days_alive / DAYS_PER_YEAR as i64) as u32;
@@ -361,7 +377,9 @@ pub fn daily(w: &mut World) {
         }
     }
     for c in &mut w.citizens {
-        memory::decay(c);
+        if c.is_resident() {
+            memory::decay(c);
+        }
     }
     partnerships(w);
 }
