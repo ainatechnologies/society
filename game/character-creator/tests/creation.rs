@@ -371,6 +371,18 @@ fn narrative_ambitions_can_wrap_across_lines() {
 }
 
 #[test]
+fn narrative_paragraph_breaks_end_negation_scope() {
+    let (draft, world) = fixture();
+    for description in [
+        "I have never worked\n\nI want to start a business.",
+        "I have never worked\r\n  \r\nI want to start a business.",
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.origin.ambitions, [Ambition::StartBusiness]);
+    }
+}
+
+#[test]
 fn cli_exchanges_json_without_an_engine_or_renderer() {
     let run = |payload: &Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_society-character-creation"))

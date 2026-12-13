@@ -39,7 +39,8 @@ pub fn suggest_origin(
     let words: Vec<_> = tokens(&lowercase).collect();
     let (mut cues, origin) = (Vec::new(), &mut draft.origin);
     let has = |phrase: &[&str]| words.windows(phrase.len()).any(|window| window == phrase);
-    let sentences = || lowercase.split(['.', '!', '?', ';']);
+    let sentences =
+        || paragraphs(&lowercase).flat_map(|paragraph| paragraph.split(['.', '!', '?', ';']));
     let clauses = || sentences().flat_map(|sentence| sentence.split(','));
     let mut ages = sentences().flat_map(|sentence| {
         let subjectless = !tokens(sentence).any(third_person_reference);
@@ -148,6 +149,25 @@ pub fn suggest_origin(
 fn tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
+}
+
+fn paragraphs(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        if text.is_empty() {
+            return None;
+        }
+        let mut offset = 0;
+        for line in text.split_inclusive('\n') {
+            let start = offset;
+            offset += line.len();
+            if line.ends_with('\n') && line.trim().is_empty() {
+                let paragraph = &text[..start];
+                text = &text[offset..];
+                return Some(paragraph);
+            }
+        }
+        Some(std::mem::take(&mut text))
+    })
 }
 
 fn third_person_reference(word: &str) -> bool {
