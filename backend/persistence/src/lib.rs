@@ -11,8 +11,9 @@ use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, Ses
 use thiserror::Error;
 
 pub mod engine;
+mod requests;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 const SAVE_CHECKPOINT: &str = "INSERT INTO checkpoint (id, envelope) VALUES (1, ?1)
     ON CONFLICT(id) DO UPDATE SET envelope = excluded.envelope";
 
@@ -81,6 +82,7 @@ impl WorldStore {
         }
 
         let mut connection = Connection::open(path)?;
+        connection.pragma_update(None, "foreign_keys", true)?;
         connection.pragma_update(None, "synchronous", "FULL")?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -97,6 +99,9 @@ impl WorldStore {
                     expires_at INTEGER NOT NULL
                 ) STRICT;",
             )?;
+        }
+        if version < 3 {
+            transaction.execute_batch(include_str!("requests.sql"))?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         transaction.execute(

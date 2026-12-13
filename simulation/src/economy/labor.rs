@@ -16,7 +16,8 @@ use rand::Rng;
 pub fn qualifies(w: &World, c: CitizenId, b: BusinessId) -> bool {
     let cit = &w.citizens[c.idx()];
     let biz = &w.businesses[b.idx()];
-    biz.is_operating()
+    cit.is_resident()
+        && biz.is_operating()
         && cit.education >= biz.kind.min_education()
         && biz.owner != Some(c)
         && cit.employer() != Some(b)
@@ -333,13 +334,13 @@ pub fn weekly_payroll(w: &mut World) {
 
 fn desired_public_staff(w: &World, kind: BusinessKind) -> u32 {
     let today = w.tick;
-    let pop = w.citizens.len() as u32;
+    let pop = w.population() as u32;
     match kind {
         BusinessKind::School => {
             let children = w
                 .citizens
                 .iter()
-                .filter(|c| c.age_years(today) >= 5 && c.age_years(today) < 18)
+                .filter(|c| c.is_resident() && (5..18).contains(&c.age_years(today)))
                 .count() as u32;
             children.div_ceil(18).max(1)
         }
@@ -458,7 +459,7 @@ pub fn monthly_labour_participation(w: &mut World) {
     let t = w.tick;
     for ci in 0..w.citizens.len() {
         let c = &w.citizens[ci];
-        if !c.is_ai() || c.employment.is_some() {
+        if !c.is_resident() || !c.is_ai() || c.employment.is_some() {
             continue;
         }
         let working_age = c.is_working_age(t);
@@ -488,7 +489,7 @@ pub fn monthly_labour_participation(w: &mut World) {
 }
 
 fn market_gap(w: &World, kind: BusinessKind) -> f64 {
-    let pop = w.citizens.len() as f64;
+    let pop = w.population() as f64;
     let operating = w
         .businesses
         .iter()
@@ -555,7 +556,8 @@ pub fn entrepreneurship(w: &mut World) {
                 .citizens
                 .iter()
                 .filter(|c| {
-                    c.is_ai()
+                    c.is_resident()
+                        && c.is_ai()
                         && c.is_working_age(t)
                         && c.employment.is_none()
                         && w.household_cash(c.household) >= required
@@ -588,7 +590,8 @@ pub fn entrepreneurship(w: &mut World) {
         .citizens
         .iter()
         .filter(|c| {
-            c.is_ai()
+            c.is_resident()
+                && c.is_ai()
                 && c.is_working_age(t)
                 && c.employment.as_ref().is_none_or(|e| e.role != Role::Owner)
         })

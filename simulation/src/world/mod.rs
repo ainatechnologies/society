@@ -72,6 +72,10 @@ impl World {
         &self.citizens[id.idx()]
     }
 
+    pub fn population(&self) -> usize {
+        self.households.iter().map(|h| h.members.len()).sum()
+    }
+
     pub fn household_cash(&self, h: HouseholdId) -> Money {
         self.ledger.balance(self.households[h.idx()].account)
     }
@@ -163,6 +167,7 @@ impl World {
 
     fn start_of_day(&mut self) {
         let t = self.tick;
+        crate::citizens::population::start_of_day(self);
         self.social.register_citizens(&self.citizens, t);
         self.social.tick_daily(t);
         self.apply_shocks(t.day_index());
@@ -268,6 +273,13 @@ impl World {
             self.households[to.idx()].food += food;
             let home = self.households[from.idx()].residence;
             self.households[from.idx()].dissolved = true;
+            if self.config.population_dynamics {
+                for property in &mut self.properties {
+                    if property.owner == crate::economy::housing::PropertyOwner::Household(from) {
+                        property.owner = crate::economy::housing::PropertyOwner::Household(to);
+                    }
+                }
+            }
             if self.properties[home.idx()].occupant
                 == crate::economy::housing::Occupant::Household(from)
             {

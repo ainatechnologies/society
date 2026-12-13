@@ -2,6 +2,7 @@
 
 use std::{path::Path, str};
 
+use serde::{Deserialize, Serialize};
 use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, SessionToken};
 use society_sim::{
     citizens::{Ambition, Controller, OfflineDelegation, Sex},
@@ -12,6 +13,7 @@ use society_sim::{
     views, SimConfig, World,
 };
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::{PlayerSession, Presence, StoreError, WorldStore};
 
@@ -27,6 +29,10 @@ pub enum LifecycleError {
     Utf8(#[from] str::Utf8Error),
     #[error("engine rejected command: {0}")]
     Command(CommandError),
+    #[error("request ID already used for a different command")]
+    RequestConflict,
+    #[error("command receipt encoding: {0}")]
+    ReceiptEncoding(#[from] serde_json::Error),
     #[error("world and identity store disagree about citizen ownership")]
     InvalidBinding,
 }
@@ -39,7 +45,7 @@ pub struct CharacterProfile {
     pub ambition: Ambition,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExecutedCommand {
     pub outcome: Outcome,
     pub gift_transaction: Option<ids::TxId>,
@@ -236,13 +242,35 @@ impl PersistentWorld {
         command: Command,
     ) -> Result<ExecutedCommand, LifecycleError> {
         let identity = self.store.authenticate(token)?;
-        if matches!(
-            command,
-            Command::CreateCharacter { .. } | Command::SetPresence { .. }
-        ) {
-            return Err(LifecycleError::Command(CommandError::NotAuthorized));
-        }
         self.execute_player(identity, command)
+    }
+
+    /// Commit an accepted command and its receipt and audit record together.
+    /// Retry with the same UUID and command to recover the receipt, even after reconnect.
+    pub fn execute_once(
+        &mut self,
+        token: &SessionToken,
+        request_id: Uuid,
+        command: Command,
+    ) -> Result<ExecutedCommand, LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        let canonical_command = serde_json::to_vec(&command)?;
+        if let Some(stored) = self.store.command_receipt(identity.player_id, request_id)? {
+            if stored.command != canonical_command {
+                return Err(LifecycleError::RequestConflict);
+            }
+            return Ok(serde_json::from_slice(&stored.receipt)?);
+        }
+        let (next, receipt) = self.prepare_command(identity, command)?;
+        self.store.commit_command(
+            identity.player_id,
+            request_id,
+            &canonical_command,
+            &serde_json::to_vec(&receipt)?,
+            &checkpoint(&next)?,
+        )?;
+        self.world = next;
+        Ok(receipt)
     }
 
     fn execute_player(
@@ -250,6 +278,23 @@ impl PersistentWorld {
         identity: PlayerIdentity,
         command: Command,
     ) -> Result<ExecutedCommand, LifecycleError> {
+        let (next, receipt) = self.prepare_command(identity, command)?;
+        self.store.save_checkpoint(&checkpoint(&next)?)?;
+        self.world = next;
+        Ok(receipt)
+    }
+
+    fn prepare_command(
+        &self,
+        identity: PlayerIdentity,
+        command: Command,
+    ) -> Result<(World, ExecutedCommand), LifecycleError> {
+        if matches!(
+            command,
+            Command::CreateCharacter { .. } | Command::SetPresence { .. }
+        ) {
+            return Err(LifecycleError::Command(CommandError::NotAuthorized));
+        }
         if !binding_online(&self.world, identity)? {
             return Err(LifecycleError::InvalidBinding);
         }
@@ -260,12 +305,13 @@ impl PersistentWorld {
         let gift_transaction = next.ledger.recent.back().and_then(|tx| {
             (Some(tx.id) == gift_transaction && tx.reason == TxReason::Gift).then_some(tx.id)
         });
-        self.store.save_checkpoint(&checkpoint(&next)?)?;
-        self.world = next;
-        Ok(ExecutedCommand {
-            outcome,
-            gift_transaction,
-        })
+        Ok((
+            next,
+            ExecutedCommand {
+                outcome,
+                gift_transaction,
+            },
+        ))
     }
 
     pub fn citizen_view(&self, token: &SessionToken) -> Result<views::CitizenView, LifecycleError> {

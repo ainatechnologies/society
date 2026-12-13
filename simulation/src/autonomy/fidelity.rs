@@ -23,6 +23,9 @@ pub(super) fn refresh(w: &mut World) {
     let any_online = w.citizens.iter().any(|c| !c.is_ai() && online(w, c.id));
     for index in 0..w.citizens.len() {
         let c = &w.citizens[index];
+        if !c.is_resident() {
+            continue;
+        }
         let tier = if !c.is_ai() {
             Fidelity::Human
         } else {

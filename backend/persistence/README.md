@@ -30,16 +30,30 @@ on the world's authoritative worker. On open, it validates the stored
   world and follows the engine's delegation policy. Use `save` periodically;
   unsaved in-memory progress is not recoverable.
 - **Gameplay:** deserialize the wire payload into `society_sim::commands::Command`
-  and call `execute` with the active session token. It derives the engine issuer
+  and call `execute_once` with the active session token and the wire request UUID.
+  It derives the engine issuer
   from the session, rejects network attempts to create characters or change
   presence, and checkpoints an accepted command before returning. Map
   `LifecycleError::Command` to gameplay rejections and
-  `LifecycleError::Store(StoreError::InvalidSession)` to a session rejection;
+  `LifecycleError::Store(StoreError::InvalidSession)` to a session rejection,
+  and `LifecycleError::RequestConflict` to a request-ID conflict;
   other storage and save errors are server failures. Serialize
   `ExecutedCommand::outcome` and use `gift_transaction` for the multiplayer
   gift receipt's `tx` field. The authenticated `citizen_view` and
   `household_view` return the caller's engine views; `run_hours(1)` advances
   one engine tick on the same world.
+
+For an accepted command, `execute_once` commits the checkpoint, typed command
+bytes, receipt, and audit row in one SQLite transaction. A retry using the same
+player and UUID returns the original receipt (including gift transaction ID),
+even with a rotated session token after restart. Reusing the UUID with a
+different command is rejected. Failed commands do not reserve a UUID.
+`execute` is not retry-safe and should not be used for network requests.
+
+The append-only audit can be read from a read-only SQLite connection by joining
+`command_audit` with `command_receipts` on `(player_id, request_id)` and ordering
+by `command_audit.sequence`. Commands and receipts are JSON byte blobs. The
+tables are retained with the world; do not prune receipts while clients may retry.
 
 `WorldStore` is a lower-level storage API for trusted callers only. The
 multiplayer standalone server still has its own development join path; its owner

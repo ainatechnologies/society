@@ -11,6 +11,7 @@ use society_sim::{
     persistence, SimConfig,
 };
 use tempfile::tempdir;
+use uuid::Uuid;
 
 fn config() -> SimConfig {
     SimConfig::new(42, 100)
@@ -24,6 +25,166 @@ fn profile() -> CharacterProfile {
         age_years: 25,
         ambition: Ambition::Service,
     }
+}
+
+#[test]
+fn execute_once_recovers_receipt_after_restart_without_reposting_gift() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let request = Uuid::from_u128(1);
+    let (sender, gift, receipt, cash) = {
+        let mut world = PersistentWorld::open(&path, config(), 10).unwrap();
+        let sender = world
+            .create_verified_player(PlayerId::issue(), profile())
+            .unwrap();
+        let recipient = world
+            .create_verified_player(PlayerId::issue(), profile())
+            .unwrap();
+        let from = CitizenId(sender.identity.citizen_id.0);
+        let to = CitizenId(recipient.identity.citizen_id.0);
+        let gift = Command::GiveMoney {
+            from,
+            to,
+            amount: 100,
+        };
+        let cash = world.household_view(&sender.token).unwrap().cash;
+        let receipt = world
+            .execute_once(&sender.token, request, gift.clone())
+            .unwrap();
+        assert!(receipt.gift_transaction.is_some());
+        assert_eq!(
+            world
+                .execute_once(&sender.token, request, gift.clone())
+                .unwrap(),
+            receipt
+        );
+        assert_eq!(
+            world.household_view(&sender.token).unwrap().cash,
+            cash - 100
+        );
+        assert!(matches!(
+            world.execute_once(
+                &sender.token,
+                request,
+                Command::GiveMoney {
+                    from,
+                    to,
+                    amount: 101
+                }
+            ),
+            Err(LifecycleError::RequestConflict)
+        ));
+        assert!(matches!(
+            world.execute_once(&SessionToken::issue(), request, gift.clone()),
+            Err(LifecycleError::Store(StoreError::InvalidSession))
+        ));
+        let reverse = world
+            .execute_once(
+                &recipient.token,
+                request,
+                Command::GiveMoney {
+                    from: to,
+                    to: from,
+                    amount: 25,
+                },
+            )
+            .unwrap();
+        assert_ne!(reverse.gift_transaction, receipt.gift_transaction);
+        (sender, gift, receipt, cash - 75)
+    };
+
+    let mut world = PersistentWorld::open(&path, config(), 20).unwrap();
+    let resumed = world
+        .join(Some(JoinCredential::Resume(&sender.token)), 20)
+        .unwrap();
+    assert!(matches!(
+        world.execute_once(&sender.token, request, gift.clone()),
+        Err(LifecycleError::Store(StoreError::InvalidSession))
+    ));
+    assert_eq!(
+        world.execute_once(&resumed.token, request, gift).unwrap(),
+        receipt
+    );
+    assert_eq!(world.household_view(&resumed.token).unwrap().cash, cash);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(command_rows(&db), (2, 2));
+    let audit: Vec<u8> = db
+        .query_row(
+            "SELECT receipt FROM command_audit JOIN command_receipts USING(player_id, request_id)
+         WHERE command_audit.player_id = ?1 AND command_audit.request_id = ?2",
+            [sender.identity.player_id.to_string(), request.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<society_persistence::engine::ExecutedCommand>(&audit).unwrap(),
+        receipt
+    );
+}
+
+#[test]
+fn audit_failure_rolls_back_world_and_receipt_in_a_migrated_database() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let (sender, recipient) = {
+        let mut world = PersistentWorld::open(&path, config(), 10).unwrap();
+        let sender = world
+            .create_verified_player(PlayerId::issue(), profile())
+            .unwrap();
+        let recipient = world
+            .create_verified_player(PlayerId::issue(), profile())
+            .unwrap();
+        world.disconnect(&sender.token, 11).unwrap();
+        (sender, recipient)
+    };
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "DROP TABLE command_audit; DROP TABLE command_receipts; PRAGMA user_version = 2;",
+    )
+    .unwrap();
+    let mut world = PersistentWorld::open(&path, config(), 20).unwrap();
+    let resumed = world
+        .join(Some(JoinCredential::Resume(&sender.token)), 20)
+        .unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_audit BEFORE INSERT ON command_audit BEGIN
+             SELECT RAISE(ABORT, 'audit failure');
+         END;",
+    )
+    .unwrap();
+    let before = world.save_envelope().unwrap().state_hash;
+    let disk_checkpoint = || {
+        db.query_row("SELECT envelope FROM checkpoint", [], |row| {
+            row.get::<_, Vec<u8>>(0)
+        })
+        .unwrap()
+    };
+    let disk_before = disk_checkpoint();
+    let gift = Command::GiveMoney {
+        from: CitizenId(sender.identity.citizen_id.0),
+        to: CitizenId(recipient.identity.citizen_id.0),
+        amount: 10,
+    };
+    let request = Uuid::from_u128(1);
+    assert!(matches!(
+        world.execute_once(&resumed.token, request, gift.clone()),
+        Err(LifecycleError::Store(StoreError::Database(_)))
+    ));
+    assert_eq!(world.save_envelope().unwrap().state_hash, before);
+    assert_eq!(disk_checkpoint(), disk_before);
+    assert_eq!(command_rows(&db), (0, 0));
+    db.execute_batch("DROP TRIGGER fail_audit").unwrap();
+    world.execute_once(&resumed.token, request, gift).unwrap();
+    assert_eq!(command_rows(&db), (1, 1));
+}
+
+fn command_rows(db: &rusqlite::Connection) -> (i64, i64) {
+    db.query_row(
+        "SELECT (SELECT count(*) FROM command_receipts), (SELECT count(*) FROM command_audit)",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
 }
 
 #[test]

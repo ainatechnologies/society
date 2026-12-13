@@ -69,7 +69,8 @@ pub fn gini(values: &mut [Money]) -> f64 {
 
 pub fn sample(w: &World) -> DailySample {
     let t = w.tick;
-    let adults = w.citizens.iter().filter(|c| c.is_adult(t)).count() as u32;
+    let residents = || w.citizens.iter().filter(|c| c.is_resident());
+    let adults = residents().filter(|c| c.is_adult(t)).count() as u32;
     let labour_force = w
         .citizens
         .iter()
@@ -97,7 +98,8 @@ pub fn sample(w: &World) -> DailySample {
         .filter(|a| matches!(a.owner, AccountOwner::Business(_)))
         .map(|a| a.balance)
         .sum();
-    let n = w.citizens.len().max(1) as f64;
+    let population = w.population() as u32;
+    let n = population.max(1) as f64;
     let mut dating = 0;
     let mut married = 0;
     for c in &w.citizens {
@@ -112,7 +114,7 @@ pub fn sample(w: &World) -> DailySample {
     }
     DailySample {
         day: t.day_index(),
-        population: w.citizens.len() as u32,
+        population,
         adults,
         labour_force,
         employed,
@@ -138,9 +140,19 @@ pub fn sample(w: &World) -> DailySample {
         goods_imported_direct: w.today.goods_imported_direct,
         meals_at_cafes: w.today.meals_at_cafes,
         hungry_citizens: w.today.hungry_citizens,
-        avg_mood: w.citizens.iter().map(|c| c.mood).sum::<f64>() / n,
-        avg_hunger: w.citizens.iter().map(|c| c.needs.hunger).sum::<f64>() / n,
-        friendships: w.social.mutual_pairs(Tie::Friend) as u32,
+        avg_mood: residents().map(|c| c.mood).sum::<f64>() / n,
+        avg_hunger: residents().map(|c| c.needs.hunger).sum::<f64>() / n,
+        friendships: w
+            .social
+            .iter()
+            .filter(|b| {
+                b.from < b.to
+                    && b.has(Tie::Friend)
+                    && w.citizen(b.from).is_resident()
+                    && w.citizen(b.to).is_resident()
+                    && w.social.has_tie(b.to, b.from, Tie::Friend)
+            })
+            .count() as u32,
         couples_dating: dating,
         couples_married: married,
         bonds: w.social.len() as u32,

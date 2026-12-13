@@ -1,4 +1,4 @@
-# ADR 0004: Online player Move/WorkShift commands, save format v3, and atomic purchase rejections
+# ADR 0005: Online player Move/WorkShift commands, save format v4, and atomic purchase rejections
 
 Status: accepted
 
@@ -14,5 +14,5 @@ Hosting the real `society-sim` engine in `backend/multiplayer` (#20) surfaced th
 
 1. Add `Command::Move { citizen, location }` to move a citizen to a valid non-dissolved `Location::Home`, an operating `Location::Business`, or `Location::Square`, waking them from `Activity::Sleeping` (and clearing `Activity::Working` when leaving a workplace). Freshly created online characters also start awake (`Activity::Leisure`).
 2. Add `Command::WorkShift { citizen }` to log one hour of work at the citizen's open employer, subject to the same weekly hour cap (`54`) and energy limit (`<= 0.95`) as autonomy, and limited to at most once per tick via `Employment::last_worked_tick`. Hourly autonomy counts online citizens who worked the current tick in `BusinessStats::on_shift` without double-logging hours if they go offline mid-hour.
-3. Bump `persistence::FORMAT_VERSION` from `2` to `3` because `Employment` adds persisted `last_worked_tick: Option<Tick>`. Version 3 readers continue to accept version 1 and 2 saves by verifying the stored hash and defaulting absent fields; the next write upgrades the envelope.
+3. Bump `persistence::FORMAT_VERSION` from `3` to `4` because `Employment` adds persisted `last_worked_tick: Option<Tick>`. Version 4 readers continue to accept version 1, 2, and 3 saves by verifying the stored hash and defaulting absent fields; the next write upgrades the envelope.
 4. Make `market::buy_food` and `market::buy_meal` atomic on failure: check affordability and counter capacity before mutating any demand or trip counters, committing `turned_away_week` only when another seller serves the purchase.

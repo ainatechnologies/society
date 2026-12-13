@@ -26,6 +26,10 @@
     "economy": {
       "$ref": "#/definitions/EconomyParams"
     },
+    "population_dynamics": {
+      "description": "Enables irreversible AI demographic changes. Off unless the runner opts in.",
+      "type": "boolean"
+    },
     "seed": {
       "type": "integer",
       "format": "uint64",
