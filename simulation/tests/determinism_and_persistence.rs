@@ -34,7 +34,11 @@ fn save_file_roundtrip_is_atomic_and_verified() {
     let dir = std::env::temp_dir().join(format!("society-test-{}", std::process::id()));
     let path = dir.join("world.json");
     persistence::save(&w, &path).unwrap();
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no staging file left behind");
+    assert_eq!(
+        std::fs::read_dir(&dir).unwrap().count(),
+        1,
+        "no staging file left behind"
+    );
     let back = persistence::load(&path).unwrap();
     assert_eq!(state_hash(&w), state_hash(&back));
     std::fs::remove_dir_all(dir).ok();

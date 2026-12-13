@@ -101,7 +101,9 @@ pub fn save(w: &World, path: &Path) -> Result<(), PersistenceError> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
-    let file_name = path.file_name().map_or_else(|| "world".into(), |n| n.to_string_lossy());
+    let file_name = path
+        .file_name()
+        .map_or_else(|| "world".into(), |n| n.to_string_lossy());
     let tmp = path.with_file_name(format!(".{file_name}.{}.saving", std::process::id()));
     {
         let mut f = std::fs::File::create(&tmp)?;
