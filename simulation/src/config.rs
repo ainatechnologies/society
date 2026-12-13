@@ -16,6 +16,9 @@ pub struct SimConfig {
     pub economy: EconomyParams,
     #[serde(default)]
     pub shocks: Vec<Shock>,
+    /// Enables irreversible AI demographic changes. Off unless the runner opts in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub population_dynamics: bool,
 }
 
 impl SimConfig {
@@ -28,6 +31,7 @@ impl SimConfig {
             settlement_name: "Purana Pul, Nahrabad".to_string(),
             economy: EconomyParams::default(),
             shocks: Vec::new(),
+            population_dynamics: false,
         }
     }
 }

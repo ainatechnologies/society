@@ -95,13 +95,15 @@ pub fn collect_household_rent(w: &mut World) {
 fn evict_to_public_housing(w: &mut World, hid: HouseholdId) {
     let current = w.households[hid.idx()].residence;
     let current_rent = w.properties[current.idx()].monthly_rent;
+    let residents = w.households[hid.idx()].members.len();
     let target = w
         .properties
         .iter()
         .filter(|p| {
             p.is_vacant()
                 && p.owner == PropertyOwner::Municipality
-                && matches!(p.kind, PropertyKind::Residential { .. })
+                && matches!(p.kind, PropertyKind::Residential { capacity }
+                    if !w.config.population_dynamics || capacity as usize >= residents)
                 && p.monthly_rent < current_rent
         })
         .min_by_key(|p| (p.monthly_rent, p.id))

@@ -139,7 +139,7 @@ impl std::fmt::Display for CommandError {
 }
 
 fn citizen(w: &World, c: CitizenId) -> Result<(), CommandError> {
-    if c.idx() < w.citizens.len() {
+    if w.citizens.get(c.idx()).is_some_and(|c| c.is_resident()) {
         Ok(())
     } else {
         Err(CommandError::UnknownCitizen(c))

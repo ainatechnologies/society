@@ -75,7 +75,12 @@ pub fn check(w: &World) -> Vec<String> {
             ));
         }
         for &m in &h.members {
-            if w.citizens.get(m.idx()).map(|c| c.household) != Some(h.id) {
+            if w.citizens
+                .get(m.idx())
+                .filter(|c| c.is_resident())
+                .map(|c| c.household)
+                != Some(h.id)
+            {
                 fail(format!("{} lists {m} who lives elsewhere", h.id));
             }
         }
@@ -87,8 +92,37 @@ pub fn check(w: &World) -> Vec<String> {
         }
     }
     for c in &w.citizens {
-        if !w.households[c.household.idx()].members.contains(&c.id) {
+        if c.is_resident() && !w.households[c.household.idx()].members.contains(&c.id) {
             fail(format!("{} not listed in {}", c.id, c.household));
+        }
+        if let Some(exit) = c.population.exit {
+            if !c.is_ai()
+                || exit.at > w.tick
+                || c.employment.is_some()
+                || c.partner.is_some()
+                || c.seeks_work
+                || c.population.pregnancy.is_some()
+            {
+                fail(format!("{} has invalid departure state", c.id));
+            }
+        }
+        if let Some([a, b]) = c.population.parents {
+            if a == b
+                || [a, b].into_iter().any(|id| {
+                    w.citizens
+                        .get(id.idx())
+                        .is_none_or(|parent| parent.birth_day >= c.birth_day)
+                })
+            {
+                fail(format!("{} has invalid parent links", c.id));
+            }
+        }
+        if let Some(pregnancy) = c.population.pregnancy {
+            if pregnancy.other_parent == c.id
+                || w.citizens.get(pregnancy.other_parent.idx()).is_none()
+            {
+                fail(format!("{} has an invalid pregnancy", c.id));
+            }
         }
         for (name, x) in [
             ("hunger", c.needs.hunger),

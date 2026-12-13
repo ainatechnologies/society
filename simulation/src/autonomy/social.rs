@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 pub fn conversations(w: &mut World) {
     let mut groups: BTreeMap<Location, Vec<CitizenId>> = BTreeMap::new();
     for c in &w.citizens {
-        if !c.is_ai()
+        if !c.is_resident()
+            || !c.is_ai()
             || matches!(c.activity, Activity::Sleeping | Activity::JobSeeking)
             || matches!(
                 c.stats.life.routine,
