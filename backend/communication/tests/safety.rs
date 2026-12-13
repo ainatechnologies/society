@@ -132,6 +132,36 @@ fn calls_require_recipient_consent_and_withdrawal_or_block_cancels_it() {
 }
 
 #[test]
+fn send_restriction_does_not_prevent_receiving_consented_calls() {
+    let mut service = registry();
+    service
+        .request_consent(ELINA, FARID, Interaction::Telephone)
+        .unwrap();
+    service
+        .grant_consent(FARID, ELINA, Interaction::Telephone)
+        .unwrap();
+
+    let case = service
+        .report(ELINA, Some(FARID), ReportReason::Harassment)
+        .unwrap();
+    service.begin_review(case).unwrap();
+    service
+        .decide(case, Decision::RestrictCommunication)
+        .unwrap();
+
+    assert!(message(&mut service, ELINA, FARID).is_ok());
+    let call = service
+        .send(ELINA, Channel::Telephone(FARID), Rating::General, "Hello")
+        .unwrap();
+    assert_eq!(call.deliveries.len(), 1);
+    assert_eq!(call.deliveries[0].recipient, FARID);
+    assert_eq!(
+        service.send(FARID, Channel::Telephone(ELINA), Rating::General, "Hello"),
+        Err(Error::NotAvailable)
+    );
+}
+
+#[test]
 fn staff_review_can_restrict_and_appeals_can_restore_communication() {
     let mut service = registry();
     let case = service

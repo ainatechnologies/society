@@ -179,8 +179,8 @@ impl Communication {
         interaction: Interaction,
     ) -> bool {
         !self.blocked(first, second)
-            && !self.restricted(first)
-            && !self.restricted(second)
+            && (interaction == Interaction::Telephone
+                || (!self.restricted(first) && !self.restricted(second)))
             && matches!(
                 self.consents.get(&consent_key(first, second, interaction)),
                 Some(Consent::Granted)
