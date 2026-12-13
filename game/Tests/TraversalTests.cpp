@@ -26,9 +26,14 @@ int main()
 
     static_assert(!CanRecenter(LookGraceSeconds - 0.01f, true, 0.0f, 0.0f));
     static_assert(CanRecenter(LookGraceSeconds, true, 0.0f, 0.0f));
+    static_assert(CanRecenter(LookGraceSeconds, true, -0.0005f, 0.0005f));
     static_assert(CanRecenter(LookGraceSeconds, true, 1.0f, 0.0f));
+    static_assert(CanRecenter(LookGraceSeconds, true, 0.8f, 0.1f));
     static_assert(!CanRecenter(LookGraceSeconds, false, 1.0f, 0.0f));
     static_assert(!CanRecenter(LookGraceSeconds, true, -1.0f, 0.0f));
+    static_assert(!CanRecenter(LookGraceSeconds, true, -0.05f, 0.0f));
+    static_assert(!CanRecenter(LookGraceSeconds, true, 0.0f, 0.05f));
+    static_assert(!CanRecenter(LookGraceSeconds, true, 0.0f, -0.05f));
     static_assert(!CanRecenter(LookGraceSeconds, true, 1.0f, 0.8f));
     std::cout << "Traversal checks passed (gait, camera targets, recenter gating).\n";
 }

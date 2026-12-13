@@ -29,7 +29,8 @@ namespace SocietyTraversal
 
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)
     {
-        return TimeSinceLook >= LookGraceSeconds && bGrounded && (Forward > 0.45f ||
-            (Forward > -0.1f && Forward < 0.1f)) && Right > -0.2f && Right < 0.2f;
+        const bool bIdle = Forward * Forward + Right * Right <= 0.001f * 0.001f;
+        const bool bMostlyForward = Forward > 0.45f && Right > -0.2f && Right < 0.2f;
+        return TimeSinceLook >= LookGraceSeconds && bGrounded && (bIdle || bMostlyForward);
     }
 }
