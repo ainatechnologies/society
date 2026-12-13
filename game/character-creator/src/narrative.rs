@@ -154,8 +154,15 @@ fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
         if !word.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
         }
-        let first_person =
-            words[..index].ends_with(&["i", "am"]) || words[..index].ends_with(&["i", "m"]);
+        let mut subject = words[..index]
+            .iter()
+            .rev()
+            .copied()
+            .skip_while(|word| matches!(*word, "currently" | "now" | "already"));
+        let first_person = matches!(
+            (subject.next(), subject.next()),
+            (Some("am" | "m"), Some("i"))
+        );
         let suffix = &words[index + 1..];
         let explicit_age = suffix.starts_with(&["years", "old"]) && (first_person || index == 0);
         (explicit_age || (first_person && suffix.is_empty())).then_some(word)

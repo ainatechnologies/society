@@ -272,6 +272,20 @@ fn narrative_ignores_numbers_with_non_age_units() {
 }
 
 #[test]
+fn narrative_accepts_temporal_modifiers_in_an_age_statement() {
+    let (draft, world) = fixture();
+    for (description, age) in [
+        ("I am currently 21 years old.", 21),
+        ("I'm now 26 years old.", 26),
+        ("My sibling is currently 16 years old, and I am now 30.", 30),
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.identity.age, age);
+        assert!(suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+}
+
+#[test]
 fn narrative_only_adds_affirmative_ambitions() {
     let (draft, world) = fixture();
     for description in [
