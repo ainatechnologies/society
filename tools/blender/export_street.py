@@ -26,8 +26,10 @@ PROXY_SOURCES = {
 def uv0(obj):
     data = obj.data
     uv = data.uv_layers.get("UVMap") or data.uv_layers.new(name="UVMap")
+    normal_matrix = obj.matrix_world.to_3x3().inverted().transposed()
     for face in data.polygons:
-        axis = max(range(3), key=lambda i: abs(face.normal[i]))
+        normal = normal_matrix @ face.normal
+        axis = max(range(3), key=lambda i: abs(normal[i]))
         u, v = [i for i in range(3) if i != axis]
         for index in face.loop_indices:
             co = obj.matrix_world @ data.vertices[data.loops[index].vertex_index].co
