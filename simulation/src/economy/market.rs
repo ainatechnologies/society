@@ -487,8 +487,7 @@ pub fn weekly_discretionary(w: &mut World) {
             {
                 let biz = &mut w.businesses[b.idx()];
                 biz.inventory -= units as u32;
-                biz.stats.revenue_week += units * price;
-                biz.stats.lifetime_revenue += units * price;
+                record_sale(w, b, units * price, units as u32);
                 budget -= units * price;
             }
         }
