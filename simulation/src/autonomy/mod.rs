@@ -2,11 +2,18 @@
 //! from their needs, obligations, personality, money and relationships. Online human
 //! characters are never moved by the engine; offline ones follow their delegation.
 
+mod choices;
+mod fidelity;
 pub mod social;
+mod utility;
+
+#[cfg(test)]
+mod tests;
 
 use crate::citizens::{
-    Activity, AutonomyMode, Fidelity, Location, OfflineDelegation, PartnerStatus, Role,
+    Activity, AutonomyMode, Location, OfflineDelegation, PartnerStatus, Role, RoutinePhase,
 };
+use crate::commands::{self, Command, Issuer, Outcome};
 use crate::economy::{labor, market, BusinessKind};
 use crate::ids::{BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
@@ -78,6 +85,15 @@ fn eat_at_home(w: &mut World, c: CitizenId) -> bool {
     true
 }
 
+fn buy_groceries(w: &mut World, c: CitizenId, full: bool) -> bool {
+    if full {
+        commands::apply(w, &Issuer::Ai, Command::BuyGroceries { citizen: c }).is_ok()
+    } else {
+        let home = w.citizen(c).household;
+        market::buy_food(w, c, home) > 0
+    }
+}
+
 fn set(w: &mut World, c: CitizenId, activity: Activity, location: Location) {
     let cit = &mut w.citizens[c.idx()];
     cit.activity = activity;
@@ -121,6 +137,15 @@ fn school(w: &World) -> Option<BusinessId> {
         .map(|b| b.id)
 }
 
+fn routine(w: &World, c: CitizenId, may_work: bool) -> RoutinePhase {
+    let shift = w.citizen(c).employer().filter(|_| may_work).and_then(|id| {
+        let business = &w.businesses[id.idx()];
+        (business.is_operating() && (w.tick.is_workday() || business.kind.opens_on_rest_day()))
+            .then(|| business.kind.hours())
+    });
+    RoutinePhase::at(w.tick, shift)
+}
+
 /// Phase 2: everyone not at work.
 fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<BusinessId>) {
     let t = w.tick;
@@ -128,6 +153,7 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
     let cit = &w.citizens[c.idx()];
     let home = Location::Home(cit.household);
     let age = cit.age_years(t);
+    let phase = cit.stats.life.routine;
     let full = matches!(mode, AutonomyMode::Full);
     let delegation = match mode {
         AutonomyMode::Delegated(d) => d.clone(),
@@ -136,8 +162,20 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
             buy_essentials: true,
         },
     };
-    if !(6..23).contains(&h) || cit.needs.energy > 0.9 {
+    if phase == RoutinePhase::Sleep || cit.needs.energy > 0.9 {
         set(w, c, Activity::Sleeping, home);
+        return;
+    }
+    if matches!(
+        phase,
+        RoutinePhase::CommuteToWork | RoutinePhase::CommuteHome
+    ) {
+        let location = if phase == RoutinePhase::CommuteToWork {
+            Location::Square
+        } else {
+            home
+        };
+        set(w, c, Activity::Leisure, location);
         return;
     }
     if (5..18).contains(&age) && t.is_workday() && (8..14).contains(&h) {
@@ -149,24 +187,30 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
     }
     let hh = w.citizens[c.idx()].household;
     let adult = age >= 18;
-    if w.citizens[c.idx()].needs.hunger > 0.45 {
-        if eat_at_home(w, c) {
+    let hunger = w.citizen(c).needs.hunger;
+    if hunger > 0.45 || (phase == RoutinePhase::Meal && hunger > 0.25) {
+        if full && adult {
+            if let Ok(Outcome::Ate { at_cafe }) =
+                commands::apply(w, &Issuer::Ai, Command::EatMeal { citizen: c })
+            {
+                if at_cafe.is_some() {
+                    let needs = &mut w.citizens[c.idx()].needs;
+                    needs.social = (needs.social - 0.1).max(0.0);
+                }
+                set(
+                    w,
+                    c,
+                    Activity::Eating,
+                    at_cafe.map_or(home, Location::Business),
+                );
+                return;
+            }
+        } else if eat_at_home(w, c) {
             set(w, c, Activity::Eating, home);
             return;
         }
-        if full && adult {
-            if let Some(cafe) = market::buy_meal(w, c) {
-                let cit = &mut w.citizens[c.idx()];
-                cit.needs.hunger = (cit.needs.hunger - 0.6).max(0.0);
-                cit.needs.social = (cit.needs.social - 0.1).max(0.0);
-                cit.stats.meals_eaten += 1;
-                set(w, c, Activity::Eating, Location::Business(cafe));
-                return;
-            }
-        }
         if adult && delegation.buy_essentials {
-            let bought = market::buy_food(w, c, hh);
-            if bought > 0 {
+            if buy_groceries(w, c, full) {
                 w.households[hh.idx()].last_shop_day = Some(t.day_index());
                 eat_at_home(w, c);
                 set(w, c, Activity::Shopping, home);
@@ -184,7 +228,7 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
         && delegation.buy_essentials
         && w.households[hh.idx()].needs_food()
         && w.households[hh.idx()].last_shop_day != Some(t.day_index())
-        && market::buy_food(w, c, hh) > 0
+        && buy_groceries(w, c, full)
     {
         {
             w.households[hh.idx()].last_shop_day = Some(t.day_index());
@@ -203,30 +247,8 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
         set(w, c, Activity::Leisure, home);
         return;
     }
-    let cit = &w.citizens[c.idx()];
-    if cit.seeks_work
-        && cit.employment.is_none()
-        && cit.is_working_age(t)
-        && t.is_workday()
-        && (8..17).contains(&h)
-        && cit.applications_today < 2
-    {
-        labor::apply_for_best_job(w, c);
-        set(w, c, Activity::JobSeeking, Location::Square);
+    if choices::deliberate(w, c, school) {
         return;
-    }
-    if let Some(emp) = cit.employment.as_ref() {
-        if emp.role == Role::Staff && h == 9 && w.rng.gen::<f64>() < 0.01 {
-            let owner = w.businesses[emp.business.idx()].owner;
-            let unhappy = owner.is_some_and(|o| w.social.trust(c, o) < -0.3)
-                || w.businesses[emp.business.idx()]
-                    .stats
-                    .consecutive_missed_payrolls
-                    > 0;
-            if unhappy || w.rng.gen::<f64>() < 0.2 {
-                labor::apply_for_best_job(w, c);
-            }
-        }
     }
     let cit = &w.citizens[c.idx()];
     let evening = (17..23).contains(&h) || (!t.is_workday() && (10..23).contains(&h));
@@ -257,6 +279,7 @@ pub fn hourly(w: &mut World) {
         b.stats.on_shift = 0;
     }
     update_needs(w);
+    fidelity::refresh(w);
     let n = w.citizens.len();
     if n == 0 {
         return;
@@ -274,8 +297,12 @@ pub fn hourly(w: &mut World) {
             AutonomyMode::Delegated(d) => d.attend_work,
             AutonomyMode::None => false,
         };
-        let h = w.tick.hour();
-        if may_work && (6..23).contains(&h) && try_work(w, c) {
+        if matches!(mode, AutonomyMode::None) {
+            continue;
+        }
+        let phase = routine(w, c, may_work);
+        w.citizens[c.idx()].stats.life.routine = phase;
+        if phase == RoutinePhase::Work && try_work(w, c) {
             working[c.idx()] = true;
         }
     }
@@ -328,20 +355,6 @@ pub fn daily(w: &mut World) {
                 cit.seeks_work = false;
                 cit.unemployed_since = None;
             }
-        }
-        let cit = &mut w.citizens[ci];
-        if cit.fidelity != Fidelity::Human {
-            cit.fidelity = if cit
-                .employment
-                .as_ref()
-                .is_some_and(|e| e.role == Role::Owner)
-            {
-                Fidelity::Important
-            } else if cit.age_years(t) >= 18 {
-                Fidelity::Persistent
-            } else {
-                Fidelity::Ambient
-            };
         }
     }
     for c in &mut w.citizens {

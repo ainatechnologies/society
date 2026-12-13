@@ -1,7 +1,10 @@
 //! Citizen state. Human-controlled and AI citizens share this one representation;
 //! only the [`Controller`] differs.
 
-use crate::ids::{BusinessId, CitizenId, HouseholdId};
+mod routine;
+pub use routine::RoutinePhase;
+
+use crate::ids::{BusinessId, CitizenId, EventId, HouseholdId};
 use crate::narratives::memory::Memory;
 use crate::time::{Tick, DAYS_PER_YEAR};
 use crate::Money;
@@ -201,6 +204,30 @@ pub struct CitizenStats {
     pub jobs_held: u32,
     pub cafe_visits: u64,
     pub last_hungry_event_day: Option<u64>,
+    #[serde(default)]
+    pub life: DailyLife,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct DailyLife {
+    pub routine: RoutinePhase,
+    pub training_hours: u32,
+    pub community_visits: u32,
+    pub last_community_visit: Option<Tick>,
+    pub opinions: Vec<EventOpinion>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum Opinion {
+    Supportive,
+    Concerned,
+    Undecided,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EventOpinion {
+    pub event: EventId,
+    pub stance: Opinion,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

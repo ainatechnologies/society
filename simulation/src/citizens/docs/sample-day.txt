@@ -1,0 +1,28 @@
+A day in Purana Pul, Nahrabad — seed 42, 1001 citizens
+00:00  Waqar Warraich — sleeping (2 Pul Paar, Purana Pul)
+00:00  Farah Warraich — sleeping (2 Pul Paar, Purana Pul)
+00:00  Kiran Daryai — sleeping (8 Chowk Bazaar, Purana Pul)
+06:00  Waqar Warraich — taking time off (2 Pul Paar, Purana Pul)
+06:00  Farah Warraich — taking time off (2 Pul Paar, Purana Pul)
+06:00  Kiran Daryai — taking time off (8 Chowk Bazaar, Purana Pul)
+07:00  Waqar Warraich — having a meal (2 Pul Paar, Purana Pul)
+07:00  Farah Warraich — commuting to work (the public square)
+07:00  Kiran Daryai — having a meal (8 Chowk Bazaar, Purana Pul)
+08:00  Waqar Warraich — commuting to work (the public square)
+08:00  Farah Warraich — working (Qureshi Kiryana Store)
+08:00  Kiran Daryai — taking time off (8 Chowk Bazaar, Purana Pul)
+09:00  Waqar Warraich — working (Rabia Metal & Wood Works)
+09:00  Kiran Daryai — commuting to work (the public square)
+10:00  Kiran Daryai — working (Jawad Chai Khana)
+17:00  Waqar Warraich — commuting home (2 Pul Paar, Purana Pul)
+18:00  Waqar Warraich — having a meal (2 Pul Paar, Purana Pul)
+19:00  Waqar Warraich — taking time off (2 Pul Paar, Purana Pul)
+20:00  Farah Warraich — commuting home (2 Pul Paar, Purana Pul)
+21:00  Farah Warraich — having a meal (2 Pul Paar, Purana Pul)
+22:00  Farah Warraich — taking time off (2 Pul Paar, Purana Pul)
+23:00  Waqar Warraich — sleeping (2 Pul Paar, Purana Pul)
+23:00  Farah Warraich — sleeping (2 Pul Paar, Purana Pul)
+23:00  Kiran Daryai — sleeping (8 Chowk Bazaar, Purana Pul)
+Day totals: 244 employed, 35 businesses, 2453 meals, 2026 conversations, 0 hires.
+World invariant violations: 0.
+End of day state hash: 83358c9de15fd8aa
