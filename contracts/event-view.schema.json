@@ -1,0 +1,577 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EventView",
+  "type": "object",
+  "required": [
+    "date",
+    "id",
+    "importance",
+    "kind",
+    "text",
+    "tick"
+  ],
+  "properties": {
+    "date": {
+      "type": "string"
+    },
+    "id": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "importance": {
+      "type": "number",
+      "format": "double"
+    },
+    "kind": {
+      "$ref": "#/definitions/EventKind"
+    },
+    "text": {
+      "type": "string"
+    },
+    "tick": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "BusinessKind": {
+      "oneOf": [
+        {
+          "description": "Produces food sold wholesale to retailers or exported.",
+          "type": "string",
+          "enum": [
+            "Farm"
+          ]
+        },
+        {
+          "description": "Kiryana store: buys food wholesale, sells to households.",
+          "type": "string",
+          "enum": [
+            "Grocer"
+          ]
+        },
+        {
+          "description": "Chai khana / cafe: sells meals; a social venue.",
+          "type": "string",
+          "enum": [
+            "Cafe"
+          ]
+        },
+        {
+          "description": "Produces household goods from imported raw materials.",
+          "type": "string",
+          "enum": [
+            "Workshop"
+          ]
+        },
+        {
+          "description": "Municipal office (public employer).",
+          "type": "string",
+          "enum": [
+            "MunicipalOffice"
+          ]
+        },
+        {
+          "description": "Public school (public employer; children study here).",
+          "type": "string",
+          "enum": [
+            "School"
+          ]
+        }
+      ]
+    },
+    "EventKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "citizen",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Hired"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "citizen",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "by": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "LaidOff"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "citizen",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Quit"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "kind",
+            "owner",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "kind": {
+              "$ref": "#/definitions/BusinessKind"
+            },
+            "owner": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "BusinessFounded"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "reason",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "owner": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "reason": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "BusinessClosed"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "business",
+            "type"
+          ],
+          "properties": {
+            "business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "owner": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "PayrollMissed"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "a",
+            "b",
+            "type"
+          ],
+          "properties": {
+            "a": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "b": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "BecameFriends"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "a",
+            "b",
+            "type"
+          ],
+          "properties": {
+            "a": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "b": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Argument"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "a",
+            "b",
+            "type"
+          ],
+          "properties": {
+            "a": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "b": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "StartedDating"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "a",
+            "b",
+            "type"
+          ],
+          "properties": {
+            "a": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "b": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "BrokeUp"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "a",
+            "b",
+            "type"
+          ],
+          "properties": {
+            "a": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "b": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Married"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "citizen",
+            "household",
+            "type"
+          ],
+          "properties": {
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "household": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "MovedIn"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "household",
+            "months",
+            "type"
+          ],
+          "properties": {
+            "household": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "months": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "RentArrears"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "from",
+            "household",
+            "to",
+            "type"
+          ],
+          "properties": {
+            "from": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "household": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "to": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Evicted"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "citizen",
+            "type"
+          ],
+          "properties": {
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "WentHungry"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "citizen",
+            "type"
+          ],
+          "properties": {
+            "citizen": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "ComingOfAge"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "new_percent",
+            "old_percent",
+            "type"
+          ],
+          "properties": {
+            "new_percent": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "old_percent": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "TaxRateChanged"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "amount",
+            "from",
+            "to",
+            "type"
+          ],
+          "properties": {
+            "amount": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "from": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "to": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "Gift"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

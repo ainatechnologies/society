@@ -1,0 +1,240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SimConfig",
+  "type": "object",
+  "required": [
+    "capital_name",
+    "citizens",
+    "country_name",
+    "economy",
+    "seed",
+    "settlement_name"
+  ],
+  "properties": {
+    "capital_name": {
+      "type": "string"
+    },
+    "citizens": {
+      "description": "Target number of citizens generated at world creation.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "country_name": {
+      "type": "string"
+    },
+    "economy": {
+      "$ref": "#/definitions/EconomyParams"
+    },
+    "seed": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "settlement_name": {
+      "type": "string"
+    },
+    "shocks": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Shock"
+      }
+    }
+  },
+  "definitions": {
+    "EconomyParams": {
+      "description": "Tunable economic constants. Prices and wages are starting points; businesses adjust their own prices and wages from market signals as the simulation runs.",
+      "type": "object",
+      "required": [
+        "business_tax_rate",
+        "farm_productivity",
+        "food_export_price",
+        "food_import_price",
+        "food_per_farm_hour",
+        "food_retail_price",
+        "food_wholesale_price",
+        "goods_export_price",
+        "goods_import_retail_price",
+        "goods_per_workshop_hour",
+        "goods_raw_material_cost",
+        "goods_retail_price",
+        "income_tax_rate",
+        "max_new_businesses_per_month",
+        "meal_price",
+        "meals_per_cafe_staff_hour",
+        "national_grant_monthly",
+        "pension_weekly",
+        "startup_capital",
+        "unemployment_benefit_weekly"
+      ],
+      "properties": {
+        "business_tax_rate": {
+          "type": "number",
+          "format": "double"
+        },
+        "farm_productivity": {
+          "description": "Multiplier applied to farm output (shock lever).",
+          "type": "number",
+          "format": "double"
+        },
+        "food_export_price": {
+          "description": "Price at which the outside economy buys surplus food (per unit).",
+          "type": "integer",
+          "format": "int64"
+        },
+        "food_import_price": {
+          "description": "Price at which the outside economy sells food into the settlement (per unit).",
+          "type": "integer",
+          "format": "int64"
+        },
+        "food_per_farm_hour": {
+          "description": "Food units one farm worker produces per hour at skill 50.",
+          "type": "number",
+          "format": "double"
+        },
+        "food_retail_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "food_wholesale_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "goods_export_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "goods_import_retail_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "goods_per_workshop_hour": {
+          "type": "number",
+          "format": "double"
+        },
+        "goods_raw_material_cost": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "goods_retail_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "income_tax_rate": {
+          "type": "number",
+          "format": "double"
+        },
+        "max_new_businesses_per_month": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "meal_price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "meals_per_cafe_staff_hour": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "national_grant_monthly": {
+          "description": "Monthly transfer from the (abstract) national government to the municipality.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "pension_weekly": {
+          "description": "Weekly state pension per citizen aged 65+.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "startup_capital": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "unemployment_benefit_weekly": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "Shock": {
+      "type": "object",
+      "required": [
+        "day",
+        "effect"
+      ],
+      "properties": {
+        "day": {
+          "description": "Day index (0-based) at whose start the shock applies.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "effect": {
+          "$ref": "#/definitions/ShockEffect"
+        }
+      }
+    },
+    "ShockEffect": {
+      "oneOf": [
+        {
+          "description": "Multiply export prices (food and goods). <1.0 models an external recession.",
+          "type": "object",
+          "required": [
+            "ExportPriceMultiplier"
+          ],
+          "properties": {
+            "ExportPriceMultiplier": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Multiply import prices. >1.0 models supply disruption.",
+          "type": "object",
+          "required": [
+            "ImportPriceMultiplier"
+          ],
+          "properties": {
+            "ImportPriceMultiplier": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "FarmProductivityMultiplier"
+          ],
+          "properties": {
+            "FarmProductivityMultiplier": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Every household receives this amount from outside (excess currency creation test).",
+          "type": "object",
+          "required": [
+            "CashGrantPerHousehold"
+          ],
+          "properties": {
+            "CashGrantPerHousehold": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
