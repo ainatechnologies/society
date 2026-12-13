@@ -418,7 +418,7 @@ fn online_player_can_work_shift_and_earn_wages() {
         1
     );
 
-    // Back online for the next hour: can log another shift.
+    // Back online for the next hour: can log another shift without inheriting last hour's on_shift.
     apply(
         &mut w,
         &player("p1"),
@@ -428,10 +428,16 @@ fn online_player_can_work_shift_and_earn_wages() {
         },
     )
     .unwrap();
+    w.businesses[biz.idx()].stats.on_shift = 5;
     apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
     assert_eq!(
         w.citizen(me).employment.as_ref().unwrap().hours_this_week,
         2
+    );
+    assert_eq!(
+        w.businesses[biz.idx()].stats.on_shift,
+        1,
+        "WorkShift in a new hour must reset stale on_shift from the previous hour"
     );
 
     // Staying online past exhaustion does not soft-lock manual WorkShift (no rest command yet).

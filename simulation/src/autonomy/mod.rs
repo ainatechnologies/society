@@ -109,6 +109,16 @@ fn available_worker(citizen: &Citizen) -> Option<BusinessId> {
         .then_some(employment.business)
 }
 
+fn record_on_shift(w: &mut World, b: BusinessId) {
+    let tick = w.tick.0;
+    let stats = &mut w.businesses[b.idx()].stats;
+    if stats.on_shift_hour != tick {
+        stats.on_shift_hour = tick;
+        stats.on_shift = 0;
+    }
+    stats.on_shift += 1;
+}
+
 pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
     let kind = w.businesses[b.idx()].kind;
     let tick = w.tick;
@@ -119,7 +129,7 @@ pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
     cit.skills.add(kind.key_skill(), 0.01);
     cit.activity = Activity::Working;
     cit.location = Location::Business(b);
-    w.businesses[b.idx()].stats.on_shift += 1;
+    record_on_shift(w, b);
     if matches!(kind, BusinessKind::Farm | BusinessKind::Workshop) {
         market::produce(w, b, c);
     }
@@ -296,8 +306,10 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
 }
 
 pub fn hourly(w: &mut World) {
+    let tick = w.tick.0;
     for b in &mut w.businesses {
         b.stats.on_shift = 0;
+        b.stats.on_shift_hour = tick;
     }
     update_needs(w);
     fidelity::refresh(w);
