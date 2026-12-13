@@ -103,7 +103,10 @@ impl FirstDayCast {
     ) -> Option<DialogueContext<'static>> {
         let listener = &world.citizens[player.idx()];
         let speaker = world.citizens.get(target.idx())?;
-        if listener.location != speaker.location || speaker.activity == Activity::Sleeping {
+        if !speaker.is_resident()
+            || listener.location != speaker.location
+            || speaker.activity == Activity::Sleeping
+        {
             return None;
         }
         let location = if target == self.family
@@ -218,6 +221,9 @@ impl World {
     ) -> Result<(), CommandError> {
         if self.first_days.contains_key(&player)
             || !cast.valid_for(self, player)
+            || [cast.family, cast.neighbour, cast.cafe_owner, cast.printer]
+                .into_iter()
+                .any(|id| !self.citizen(id).is_resident())
             || self.businesses[cast.cafe.idx()].owner != Some(cast.cafe_owner)
             || self.businesses[cast.print_shop.idx()].owner != Some(cast.printer)
         {

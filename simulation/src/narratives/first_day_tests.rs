@@ -1,4 +1,5 @@
 use super::first_day::{Choice, FirstDayCast, Stage};
+use crate::citizens::population::{Exit, ExitKind};
 use crate::citizens::{Activity, Ambition, Location, Sex};
 use crate::commands::{apply, Command, CommandError, Issuer, Outcome};
 use crate::economy::BusinessKind;
@@ -72,6 +73,23 @@ fn place(world: &mut World, location: Location, actors: &[CitizenId]) {
         citizen.location = location;
         citizen.activity = Activity::Socializing;
     }
+}
+
+#[test]
+fn archived_cast_member_cannot_take_part_in_dialogue() {
+    let (mut world, issuer, player, cast) = scenario();
+    place(&mut world, Location::Square, &[player, cast.neighbour]);
+    assert!(world
+        .talk_first_day(&issuer, player, cast.neighbour)
+        .is_ok());
+    world.citizens[cast.neighbour.idx()].population.exit = Some(Exit {
+        at: world.tick,
+        kind: ExitKind::Death,
+    });
+    assert!(matches!(
+        world.talk_first_day(&issuer, player, cast.neighbour),
+        Err(CommandError::Unavailable(_))
+    ));
 }
 
 #[test]
