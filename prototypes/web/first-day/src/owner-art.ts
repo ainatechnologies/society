@@ -73,7 +73,6 @@ export function makePeople(assets:GLTF[]) {
     const asset=assets[model];
     const group=new T.Group(), turn=new T.Group(), character=clone(asset.scene);
     character.scale.setScalar(scale);
-    character.rotation.y=Math.PI;
     turn.add(character); group.add(turn);
     lightMeshes(character);
     character.traverse(o=>{if(o instanceof T.SkinnedMesh) o.frustumCulled=false;});
