@@ -1,0 +1,26 @@
+{
+  "id": "nahrabad-citizen-01",
+  "source": "assets/characters/nahrabad-citizen-01.blend",
+  "author": "SOCIETY character workstream; anatomy, iris, weights and target deltas derived from MakeHuman",
+  "license": {
+    "third_party": "CC0-1.0 (MakeHuman data, see assets/characters/source/makehuman-cc0.zip)",
+    "original_work": "SOCIETY project asset; no separate license asserted"
+  },
+  "export_formats": [
+    "glb",
+    "fbx"
+  ],
+  "polycount": {
+    "triangles": 99436,
+    "vertices_before_uv_splits": 58045
+  },
+  "lods": [
+    {
+      "level": 0,
+      "triangles": 99436
+    }
+  ],
+  "scale_cm": 176.0,
+  "pivot": "Ground plane between shoes, +Z up and -Y forward in Blender",
+  "collision": "None supplied; gameplay capsule belongs to the engine character"
+}
