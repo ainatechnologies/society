@@ -65,6 +65,32 @@ impl fmt::Debug for SessionToken {
     }
 }
 
+/// A single-use enrollment credential, distinct from a reconnect token.
+#[derive(Debug)]
+pub struct GuestCredential(SessionToken);
+
+impl GuestCredential {
+    pub fn issue() -> Self {
+        Self(SessionToken::issue())
+    }
+
+    pub fn expose(&self) -> String {
+        self.0.expose()
+    }
+
+    pub fn fingerprint(&self) -> [u8; 32] {
+        self.0.fingerprint()
+    }
+}
+
+impl FromStr for GuestCredential {
+    type Err = uuid::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        value.parse().map(Self)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PlayerIdentity {
     pub player_id: PlayerId,
