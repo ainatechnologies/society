@@ -1,0 +1,50 @@
+{
+  "operation": "preview",
+  "draft": {
+    "identity": {
+      "given_name": "Samin",
+      "family_name": "Navari",
+      "age": 24,
+      "height_cm": 172,
+      "appearance": "warm",
+      "face": "round",
+      "hair": "short-curls",
+      "body_type": "stocky",
+      "voice": "warm-low",
+      "clothing": ["linen-shirt", "work-trousers"],
+      "personal_style": "everyday"
+    },
+    "origin": {
+      "birthplace_id": "nahrabad",
+      "childhood": "urban",
+      "family_circumstances": "independent",
+      "family": [],
+      "economic_background": "working_class",
+      "education": "secondary",
+      "employment_id": null,
+      "skills": { "technology": 1 },
+      "personality": "curious",
+      "interests": [],
+      "ambitions": [],
+      "experiences": [],
+      "relationships": ["friend"],
+      "home_id": "city-room",
+      "starter_assets": ["bicycle"]
+    }
+  },
+  "world": {
+    "revision": "demo-1",
+    "places": [
+      { "id": "nahrabad", "name": "Nahrabad", "kind": "city" },
+      { "id": "ruvash", "name": "Ruvash", "kind": "village" }
+    ],
+    "homes": [
+      { "id": "city-room", "place_id": "nahrabad", "tenure": "rental", "available": true },
+      { "id": "village-room", "place_id": "ruvash", "tenure": "shared", "available": true }
+    ],
+    "jobs": [
+      { "id": "repair-assistant", "place_id": "ruvash", "available": true, "required_skill": null },
+      { "id": "help-desk", "place_id": "nahrabad", "available": true, "required_skill": { "skill": "technology", "rank": 1 } }
+    ]
+  }
+}
