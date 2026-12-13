@@ -6,10 +6,24 @@ simulation. The prototype has no simulation integration or persistent state.
 
 ## Windows GPU setup
 
-1. On a Devin Windows GPU machine, use the NVIDIA setup action in the blueprint's `initialize` section:
-   `uses: github.com/CognitionAI/actions/setup-nvidia-driver@main`. Its Windows default is GRID **596.86**.
-   For a session-only setup, run the action's `setup-nvidia-driver/dist/index.js` with Node from an elevated shell,
-   using the default inputs. Verify with:
+1. On a Devin Windows GPU machine, pin the NVIDIA setup action in the blueprint's `initialize` section.
+   Its Windows default is GRID **596.86**:
+
+   ```yaml
+   initialize:
+     - uses: github.com/CognitionAI/actions/setup-nvidia-driver@962affd4b68d6c7e605227a296f56c7a98989e22
+   ```
+
+   For a session-only setup, clone [CognitionAI/actions](https://github.com/CognitionAI/actions) and run
+   the same pinned revision from an elevated shell in that clone:
+
+   ```powershell
+   git switch --detach 962affd4b68d6c7e605227a296f56c7a98989e22
+   if ($LASTEXITCODE -ne 0) { throw 'Could not check out the pinned NVIDIA action' }
+   node .\setup-nvidia-driver\dist\index.js
+   ```
+
+   Verify with:
 
    ```powershell
    nvidia-smi --query-gpu=name,driver_version,driver_model.current,memory.total --format=csv
