@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import bpy
 from mathutils import Vector
@@ -34,12 +35,31 @@ def linked_images(socket):
                 yield from linked_images(upstream)
 
 
+def subsurface_png():
+    image = bpy.data.images.get(SUBSURFACE_MAP)
+    if image is None:
+        raise ValueError(f"Missing subsurface image: {SUBSURFACE_MAP}")
+    packed = image.packed_file
+    if packed:
+        data = packed.data
+    else:
+        path = Path(bpy.path.abspath(image.filepath, library=image.library))
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Cannot read subsurface image: {path}") from exc
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or tuple(image.size) != (2048, 2048):
+        raise ValueError(f"Expected a 2048 × 2048 PNG for {SUBSURFACE_MAP}")
+    return data
+
+
 def export(out, formats):
     if not bpy.data.filepath:
         raise ValueError("Open a saved .blend before exporting.")
     source = Path(bpy.data.filepath).resolve()
     if source.is_relative_to(REPO):
         source = source.relative_to(REPO)
+    scatter_png = subsurface_png()
     scene = bpy.context.scene
     scene.frame_set(1)
     objects = list(bpy.data.collections["CHARACTER"].all_objects)
@@ -57,24 +77,6 @@ def export(out, formats):
             total = sum(group.weight for group in vertex.groups)
             if abs(total - 1.0) > 1e-5 or len(vertex.groups) > 4:
                 raise ValueError(f"{obj.name}/{vertex.index} has invalid skin weights: {total}")
-    for fmt in formats:
-        path = str(out / f"{ASSET}.{fmt}")
-        if fmt == "glb":
-            bpy.ops.export_scene.gltf(
-                filepath=path, export_format="GLB", use_selection=True,
-                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
-                export_vertex_color="MATERIAL",
-            )
-        else:
-            bpy.ops.export_scene.fbx(
-                filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
-                axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
-                use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
-                bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
-            )
-    textures = out / "textures"
-    textures.mkdir(exist_ok=True)
-    (textures / SUBSURFACE_MAP).write_bytes(bpy.data.images[SUBSURFACE_MAP].packed_file.data)
     data = {
         "id": ASSET,
         "source": source.as_posix(),
@@ -91,9 +93,37 @@ def export(out, formats):
         "pivot": "Ground plane between shoes, +Z up and -Y forward in Blender",
         "collision": "None supplied; gameplay capsule belongs to the engine character",
     }
-    metadata = out / "metadata"
-    metadata.mkdir(exist_ok=True)
-    (metadata / f"{ASSET}.json").write_text(json.dumps(data, indent=2) + "\n")
+    with TemporaryDirectory(dir=out) as directory:
+        stage = Path(directory)
+        (stage / SUBSURFACE_MAP).write_bytes(scatter_png)
+        (stage / f"{ASSET}.json").write_text(json.dumps(data, indent=2) + "\n")
+        outputs = {SUBSURFACE_MAP: out / data["skin_subsurface_weight_map"],
+                   f"{ASSET}.json": out / "metadata" / f"{ASSET}.json"}
+        for fmt in formats:
+            filename = f"{ASSET}.{fmt}"
+            path = str(stage / filename)
+            if fmt == "glb":
+                result = bpy.ops.export_scene.gltf(
+                    filepath=path, export_format="GLB", use_selection=True,
+                    export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+                    export_vertex_color="MATERIAL",
+                )
+            else:
+                result = bpy.ops.export_scene.fbx(
+                    filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
+                    axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
+                    use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
+                    bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
+                )
+            if "FINISHED" not in result or not (stage / filename).is_file():
+                raise RuntimeError(f"{fmt.upper()} export did not finish")
+            outputs[filename] = out / filename
+        for destination in outputs.values():
+            destination.parent.mkdir(exist_ok=True)
+            if destination.is_dir():
+                raise IsADirectoryError(destination)
+        for filename, destination in outputs.items():
+            (stage / filename).replace(destination)
     print(f"Exported {ASSET}: {len(meshes)} skinned meshes, {triangles} triangles")
 
 
