@@ -391,7 +391,7 @@ async fn clients_share_authoritative_world_and_recover() {
     let stored: Value = serde_json::from_slice(&bytes).unwrap();
     let saved = &stored["body"]["engine"];
     assert_eq!(saved["format"], "society-save");
-    assert_eq!(saved["format_version"], 1);
+    assert_eq!(saved["format_version"], persistence::FORMAT_VERSION);
     let world = persistence::load_str(&saved.to_string()).unwrap();
     assert_eq!(world.config.settlement_name, DEFAULT_WORLD);
     assert_eq!(world.ledger.total(), 0);
@@ -558,7 +558,7 @@ async fn persistence_is_private() {
 }
 
 #[test]
-fn engine_rejects_corrupt_v1_state_hash() {
+fn engine_rejects_corrupt_state_hash() {
     let mut world = generator::generate(SimConfig::new(42, 16));
     world.step();
     let mut invalid: SaveEnvelope = persistence::to_envelope(&world).unwrap();
