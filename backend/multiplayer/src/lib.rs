@@ -1,7 +1,7 @@
 pub mod engine;
 pub mod protocol;
-mod reference;
 mod room;
+mod simulation;
 mod store;
 mod transport;
 
@@ -18,9 +18,8 @@ use tokio::{net::TcpListener, sync::mpsc, task::JoinSet};
 use crate::{
     engine::EngineFactory,
     room::{Room, WorkerHandle},
+    simulation::simulation_engine,
 };
-
-pub use reference::reference_engine;
 
 pub const DEFAULT_WORLD: &str = "Nahrabad";
 const MAX_CONNECTIONS: usize = 128;
@@ -40,7 +39,7 @@ impl Server {
         directory: PathBuf,
         additional_worlds: Vec<String>,
     ) -> Result<Self, BoxError> {
-        Self::bind_with_engine(addr, directory, additional_worlds, reference_engine).await
+        Self::bind_with_engine(addr, directory, additional_worlds, simulation_engine).await
     }
 
     pub async fn bind_with_engine(

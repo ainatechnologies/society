@@ -7,11 +7,10 @@ members = [
     "simulation/src/narratives",
     "backend/communication",
     "backend/identity",
+    "backend/multiplayer",
     "backend/persistence",
     "game/character-creator",
 ]
-# Standalone workspace (declares its own [workspace]); CI tests it via --manifest-path.
-exclude = ["backend/multiplayer"]
 
 [workspace.package]
 version = "0.1.0"

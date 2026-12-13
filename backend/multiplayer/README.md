@@ -3,8 +3,8 @@
 With Rust 1.89 or newer, run from the repository root:
 
 ```sh
-cargo run --manifest-path backend/multiplayer/Cargo.toml -- 127.0.0.1:7440 backend/multiplayer/worlds
-cargo test --manifest-path backend/multiplayer/Cargo.toml
+cargo run -p society-multiplayer -- 127.0.0.1:7440 backend/multiplayer/worlds
+cargo test -p society-multiplayer
 ```
 
 The arguments are bind address, data directory, then optional additional world names (for example,
@@ -33,9 +33,12 @@ Treat a receipt as separate from replication. Apply `delta.upsert` and `delta.re
 last nearby set, and replace the private view when `delta.you` is non-null. Tick numbers are
 network steps for that server run and may skip; a snapshot is the baseline on every connection.
 
-The reference adapter supports `GiveMoney` for players; only the server issues
-`CreateCharacter` and `SetPresence`. Other commands are rejected until an engine adapter
-implements them. The default identity is an anonymous development stub, not an account system.
+The server uses `society-sim` to validate player commands. Only the server issues
+`CreateCharacter` and `SetPresence` over this protocol. Fresh characters need vacant
+public housing; `world_full` can indicate no housing even if existing players can still reconnect.
+The private view uses the engine's household `cash` in paisa and citizen-known event memories.
+Saves from the former stand-in engine are incompatible; use a fresh data directory or archive them
+before starting this version. The default identity is an anonymous development stub, not an account system.
 This is a local development transport without TLS; do not expose its bearer tokens over an
 untrusted network. See [architecture](../../docs/architecture/multiplayer.md) for the engine
 boundary, persistence guarantees, and development limits.

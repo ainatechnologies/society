@@ -277,15 +277,23 @@ impl Worker {
             }
             let player_id = Uuid::new_v4().to_string();
             let token = Uuid::new_v4();
-            events.push(self.system(&json!({
+            let command = json!({
                 "type": "CreateCharacter",
                 "player_id": player_id,
                 "given_name": "Farzaneh",
                 "family_name": "Daryani",
                 "sex": "Female",
                 "age_years": 25,
-                "ambition": "FindWork"
-            }))?);
+                "ambition": "Service"
+            });
+            let outcome = match self.engine.apply(&Issuer::System, &command) {
+                Ok(outcome) => outcome,
+                Err(err) if err.code == "no_housing" => {
+                    return Ok(Err(ErrorCode::WorldFull.into()))
+                }
+                Err(err) => return Ok(Err(err.into())),
+            };
+            events.push(system_event(&command, outcome));
             let citizen = self
                 .engine
                 .controlled_citizen(&player_id)
@@ -397,7 +405,7 @@ impl Worker {
             .engine
             .apply(&Issuer::System, command)
             .map_err(|err| io::Error::other(format!("system command rejected: {}", err.code)))?;
-        Ok(json!({ "issuer": Issuer::System, "command": command, "outcome": outcome }))
+        Ok(system_event(command, outcome))
     }
 
     fn mark_offline(&mut self, citizens: Vec<CitizenId>) -> Result<Vec<Value>, BoxError> {
@@ -447,4 +455,8 @@ impl Worker {
 
 fn presence(citizen: CitizenId, online: bool) -> Command {
     json!({ "type": "SetPresence", "citizen": citizen, "online": online })
+}
+
+fn system_event(command: &Command, outcome: Outcome) -> Value {
+    json!({ "issuer": Issuer::System, "command": command, "outcome": outcome })
 }
