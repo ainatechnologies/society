@@ -310,7 +310,7 @@ export function makeWorld(host:HTMLElement) {
   });
   let player=person(backgrounds.local.outfit,0xa87150,0);scene.add(player.group);player.group.visible=false;
   const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3();
-  let angle=0, cameraReady=false;
+  let angle=0, cameraReady=false, previousRoom=0;
   function blocked(x:number,z:number,r:number,y=0) {
     return solids.some(s=>y<s.h && x+r>s.x0 && x-r<s.x1 && z+r>s.z0 && z-r<s.z1);
   }
@@ -353,10 +353,18 @@ export function makeWorld(host:HTMLElement) {
     }
     const insideHome=p.x>-11.65&&p.x<-4.1&&p.z>5.02;
     const insideCafe=p.x>3.05&&p.x<11.8&&p.z<-5.1;
+    const room=insideHome?1:insideCafe?2:0;
     homeRoof.visible=!insideHome;cafeRoof.visible=!insideCafe;
     target.set(p.x,1.16,p.z);
     const len=(insideHome||insideCafe?3.4:5.15);
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.25+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
+    if (insideHome) {
+      desired.x=T.MathUtils.clamp(desired.x,-11.41,-4.34);
+      desired.z=T.MathUtils.clamp(desired.z,5.32,11.21);
+    } else if (insideCafe) {
+      desired.x=T.MathUtils.clamp(desired.x,3.29,11.56);
+      desired.z=T.MathUtils.clamp(desired.z,-10.76,-5.41);
+    }
     function cameraClearance(at:T.Vector3) {
       for(let j=1;j<=24;j++){
         const t=j/24;eye.copy(target).lerp(at,t);
@@ -369,10 +377,10 @@ export function makeWorld(host:HTMLElement) {
       return 1;
     }
     desired.lerp(target,1-cameraClearance(desired));
-    if(cameraReady && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
+    if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
     else camera.position.copy(desired);
     camera.position.lerp(target,1-cameraClearance(camera.position));
-    cameraReady=true;camera.lookAt(target);
+    cameraReady=true;previousRoom=room;camera.lookAt(target);
     return p;
   }
   return {
