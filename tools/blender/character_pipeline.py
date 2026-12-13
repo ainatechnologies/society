@@ -1,0 +1,138 @@
+"""Export or render the editable Nahrabad citizen from a headless Blender session."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+CAMERAS = ("Front", "ThreeQuarter", "Profile", "Portrait")
+ASSET = "nahrabad-citizen-01"
+
+
+def render(out, views, percent, samples):
+    scene = bpy.context.scene
+    scene.render.resolution_percentage = percent
+    scene.cycles.samples = samples
+    for camera in views:
+        scene.camera = bpy.data.objects[camera]
+        scene.render.filepath = str(out / f"{ASSET}-{camera.lower()}.png")
+        bpy.ops.render.render(write_still=True)
+
+
+def export(out, formats):
+    scene = bpy.context.scene
+    scene.frame_set(1)
+    objects = list(bpy.data.collections["CHARACTER"].all_objects)
+    meshes = [obj for obj in objects if obj.type == "MESH"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = bpy.data.objects["RIG_Nahrabad_Citizen01"]
+    rig = bpy.context.view_layer.objects.active
+    triangles = 0
+    for obj in meshes:
+        obj.data.calc_loop_triangles()
+        triangles += len(obj.data.loop_triangles)
+        for vertex in obj.data.vertices:
+            total = sum(group.weight for group in vertex.groups)
+            if abs(total - 1.0) > 1e-5 or len(vertex.groups) > 4:
+                raise ValueError(f"{obj.name}/{vertex.index} has invalid skin weights: {total}")
+    for fmt in formats:
+        path = str(out / f"{ASSET}.{fmt}")
+        if fmt == "glb":
+            bpy.ops.export_scene.gltf(
+                filepath=path, export_format="GLB", use_selection=True,
+                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+            )
+        else:
+            bpy.ops.export_scene.fbx(
+                filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
+                axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
+                use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
+                bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
+            )
+    data = {
+        "id": ASSET,
+        "source": "assets/characters/nahrabad-citizen-01.blend",
+        "author": "SOCIETY character workstream; anatomy, iris, weights and target deltas derived from MakeHuman",
+        "license": {
+            "third_party": "CC0-1.0 (MakeHuman data, see assets/characters/source/makehuman-cc0.zip)",
+            "original_work": "SOCIETY project asset; no separate license asserted",
+        },
+        "export_formats": formats,
+        "polycount": {"triangles": triangles, "vertices_before_uv_splits": sum(len(m.data.vertices) for m in meshes)},
+        "lods": [{"level": 0, "triangles": triangles}],
+        "scale_cm": round(float(rig["height_m"]) * 100, 1),
+        "pivot": "Ground plane between shoes, +Z up and -Y forward in Blender",
+        "collision": "None supplied; gameplay capsule belongs to the engine character",
+    }
+    metadata = out / "metadata"
+    metadata.mkdir(exist_ok=True)
+    (metadata / f"{ASSET}.json").write_text(json.dumps(data, indent=2) + "\n")
+    print(f"Exported {ASSET}: {len(meshes)} skinned meshes, {triangles} triangles")
+
+
+def verify(out, formats):
+    metadata = json.loads((out / "metadata" / f"{ASSET}.json").read_text())
+    for fmt in formats:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        args = {"filepath": str(out / f"{ASSET}.{fmt}")}
+        if fmt == "glb":
+            bpy.ops.import_scene.gltf(**args)
+        else:
+            bpy.ops.import_scene.fbx(**args)
+        rig, = [obj for obj in bpy.data.objects if obj.type == "ARMATURE"]
+        meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and
+                  not any(c.name == "glTF_not_exported" for c in obj.users_collection)]
+        assert not any(obj.type in ("LIGHT", "CAMERA") or obj.name.startswith("Body_Fitting")
+                       for obj in bpy.data.objects), "Authoring/studio objects leaked into export"
+        assert len(rig.data.bones) >= 70
+        body, = [obj for obj in meshes if obj.name.startswith("Body") and obj.data.shape_keys]
+        keys = body.data.shape_keys.key_blocks
+        assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
+        assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
+                   for key in list(keys)[1:]), "A facial morph did not survive export"
+        assert body.data.color_attributes, "Complexion attribute missing"
+        assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
+        assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
+        assert all(any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers) for obj in meshes)
+        for obj in meshes:
+            obj.data.calc_loop_triangles()
+        triangles = sum(len(obj.data.loop_triangles) for obj in meshes)
+        assert triangles == metadata["polycount"]["triangles"]
+        height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
+        foot = min((obj.matrix_world @ Vector(p)).z for obj in meshes if obj.name.startswith("LeatherSlipOn")
+                   for p in obj.bound_box)
+        assert abs(height * 100 - metadata["scale_cm"]) < 1.0 and abs(foot) < .003, (height, foot)
+        print(f"Verified {fmt.upper()}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
+              f"{triangles} triangles, {len(keys) - 1} facial morphs, idle and embedded iris")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True, type=Path)
+    sub = parser.add_subparsers(dest="action", required=True)
+    images = sub.add_parser("render")
+    images.add_argument("--views", nargs="+", choices=CAMERAS, default=CAMERAS)
+    images.add_argument("--percent", type=int, default=100)
+    images.add_argument("--samples", type=int, default=32)
+    runtime = sub.add_parser("export")
+    check = sub.add_parser("verify")
+    for action in (runtime, check):
+        action.add_argument("--formats", nargs="+", choices=("glb", "fbx"), default=("glb", "fbx"))
+    options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    out = options.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if options.action == "render":
+        render(out, options.views, options.percent, options.samples)
+    elif options.action == "export":
+        export(out, options.formats)
+    else:
+        verify(out, options.formats)
+
+
+if __name__ == "__main__":
+    main()
