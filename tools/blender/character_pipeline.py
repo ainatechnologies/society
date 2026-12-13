@@ -51,7 +51,7 @@ def export(out, formats):
         if fmt == "glb":
             bpy.ops.export_scene.gltf(
                 filepath=path, export_format="GLB", use_selection=True,
-                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True, export_vertex_color="ACTIVE",
             )
         else:
             bpy.ops.export_scene.fbx(
@@ -97,6 +97,25 @@ def verify(out, formats):
                        for obj in bpy.data.objects), "Authoring/studio objects leaked into export"
         assert len(rig.data.bones) >= 70
         body, = [obj for obj in meshes if obj.name.startswith("Body") and obj.data.shape_keys]
+        skin_mat = body.data.materials[0]
+        skin = skin_mat.node_tree.nodes.get("Principled BSDF")
+        if fmt == "fbx":
+            r, g, b = skin.inputs["Base Color"].default_value[:3]
+            assert 0 < b < g < r < .5, f"FBX skin diffuse is not brown: {(r, g, b)}"
+            print(f"FBX skin base colour (linear RGB): ({r:.4f}, {g:.4f}, {b:.4f})")
+        else:
+            with Path(args["filepath"]).open("rb") as glb:
+                glb.seek(12)
+                json_size = int.from_bytes(glb.read(4), "little")
+                assert glb.read(4) == b"JSON", "GLB is missing its JSON chunk"
+                materials = json.loads(glb.read(json_size))["materials"]
+            material, = [mat for mat in materials if mat["name"] == skin_mat.name]
+            factor = material["pbrMetallicRoughness"].get("roughnessFactor", 1.0)
+            roughness = skin.inputs["Roughness"].default_value
+            assert abs(factor - .57) < 1e-5 and abs(roughness - factor) < 1e-5, (
+                f"GLB skin roughness: file={factor}, re-import={roughness}"
+            )
+            print(f"GLB skin roughnessFactor: {factor:.2f} (re-imported: {roughness:.2f})")
         keys = body.data.shape_keys.key_blocks
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
@@ -108,7 +127,8 @@ def verify(out, formats):
             assert any((a.co - b.co).length > .001 for a, b in zip(raise_key.data, brow_keys[0].data)), (
                 f"{side} brow raise did not survive export"
             )
-        assert body.data.color_attributes, "Complexion attribute missing"
+        color = body.data.color_attributes.active_color
+        assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
         assert all(any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers) for obj in meshes)
