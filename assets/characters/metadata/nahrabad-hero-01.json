@@ -1,0 +1,28 @@
+{
+  "id": "nahrabad-hero-01",
+  "source": "assets/characters/nahrabad-hero-01.blend",
+  "author": "SOCIETY character workstream; adapted from the owner citizen bundle",
+  "license": {
+    "third_party": "CC0-Original-SOCIETY (supplied owner manifest)",
+    "original_work": "SOCIETY project asset; no separate license asserted"
+  },
+  "export_formats": [
+    "glb",
+    "fbx"
+  ],
+  "polycount": {
+    "triangles": 23848,
+    "vertices_before_uv_splits": 12422
+  },
+  "lods": [
+    {
+      "level": 0,
+      "triangles": 23848
+    }
+  ],
+  "scale_cm": 175.0,
+  "pivot": "Ground plane between shoes, +Z up and -Y forward in Blender",
+  "collision": "None supplied; gameplay capsule belongs to the engine character",
+  "source_bundle_asset": "exports/characters/citizen_smart_casual.glb",
+  "source_bundle_sha256": "b056be776e786dcb511aa22d7a420c767de89dab18b2454a876b2cf3cdf9e486"
+}
