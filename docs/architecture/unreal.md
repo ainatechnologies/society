@@ -1,6 +1,6 @@
 # Unreal Engine client
 
-`game/Society.uproject` is a UE 5.6 C++ movement prototype. The client owns input, camera, animation and
+`game/Society.uproject` is a UE 5.9 C++ movement prototype. The client owns input, camera, animation and
 collision; [engine contracts v1](../contracts/engine-contracts.md) reserve persistent state for the headless
 simulation. The prototype has no simulation integration or persistent state.
 
@@ -30,10 +30,11 @@ simulation. The prototype has no simulation integration or persistent state.
    ```
 
    The Windows Server 2022 session reported a Tesla T4, driver 596.86, WDDM, and 15360 MiB.
-2. Install [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with **Game development with C++**
-   for Community, or the equivalent compiler/SDK components in **Build Tools**. Install MSVC v143 x64/x86,
-   a Windows 10/11 SDK (10.0.26100.0 here), and .NET tooling. For Build Tools, the official
-   [VS 2022 bootstrapper](https://aka.ms/vs/17/release/vs_BuildTools.exe) can run silently:
+2. Epic's [Visual Studio setup guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine)
+   recommends VS 2026 for current general development. The session has Visual Studio 2022 Build Tools
+   17.14, MSVC v143 x64/x86 and Windows SDK 10.0.26100.0; UE 5.9 toolchain detection is unverified.
+   The official [VS 2022 bootstrapper](https://aka.ms/vs/17/release/vs_BuildTools.exe) installed that setup
+   silently as follows:
 
    ```powershell
    $components = @(
@@ -52,22 +53,23 @@ simulation. The prototype has no simulation integration or persistent state.
    and verify it with `dotnet --list-sdks`. The UE scripts select their bundled SDK for UnrealBuildTool and
    AutomationTool.
 3. Install the [Epic Games Launcher](https://www.unrealengine.com/en-US/download). The account owner must
-   sign in at **Sign in to Epic Games** on the GPU desktop. Then use **Unreal Engine → Library** to install
-   **5.6.x** with core components and Windows support; omit optional non-Windows targets if disk space is
-   tight. Verify that `Engine\Binaries\Win64\UnrealEditor.exe` exists. Use
-   `game/Society.uproject`'s `EngineAssociation` and both `*.Target.cs` include-order versions when migrating
-   the project to a different UE minor version.
+   sign in on the GPU desktop and review the Unreal Engine EULA. In the new Launcher, use **Develop →
+   Install Unreal Engine** to install **5.9.x** with core components and Windows support; omit optional
+   non-Windows targets if disk space is tight. Verify that `Engine\Binaries\Win64\UnrealEditor.exe` exists.
+   The engine selection lives in `game/Society.uproject`'s `EngineAssociation`; both targets use the
+   selected engine's latest include order.
 
 ## Build, launch and package
 
 From the repository root in PowerShell; set `$ue` to the installed engine folder:
 
 ```powershell
-$ue = 'C:\Program Files\Epic Games\UE_5.6'
+$ue = 'C:\Program Files\Epic Games\UE_5.9'
 $project = (Resolve-Path .\game\Society.uproject).Path
 
 # Build.bat invokes UnrealBuildTool using the engine's toolchain.
 & "$ue\Engine\Build\BatchFiles\Build.bat" SocietyEditor Win64 Development "-Project=$project" -WaitMutex
+& "$ue\Engine\Build\BatchFiles\Build.bat" Society Win64 Development "-Project=$project" -WaitMutex
 
 # Play the generated traversal street standalone, using the editor executable.
 & "$ue\Engine\Binaries\Win64\UnrealEditor.exe" $project /Engine/Maps/Entry -game -log -windowed -ResX=1280 -ResY=720
@@ -75,7 +77,7 @@ $project = (Resolve-Path .\game\Society.uproject).Path
 # Build a self-contained Win64 Development package.
 $archive = Join-Path (Resolve-Path .\game).Path 'Saved\Packages'
 & "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -targetplatform=Win64 -clientconfig=Development -build -cook -map=/Engine/Maps/Entry -stage -pak -package -archive "-archivedirectory=$archive" -unattended -utf8output
-& "$archive\Windows\Society.exe" -log -windowed -ResX=1280 -ResY=720
+& "$archive\Windows\Society.exe" -dx12 -log -windowed -ResX=1280 -ResY=720
 ```
 
 The startup map is the engine's empty Entry map. The native game mode places a test street with steps, a
@@ -108,6 +110,6 @@ cl.exe /nologo /std:c++17 /EHsc /W4 /Igame\Source\Society\Public /Fogame\Interme
 The standalone checks cover gait selection, the speed-to-camera curve, and the recenter gates. They do not
 verify Unreal compilation, Enhanced Input dispatch, camera feel, rendering, or packaging.
 
-**Current blocker:** The Launcher is installed and open at sign-in; UE has not been downloaded. The editor
-build, packaged build, GPU playtest, gameplay screenshots and recording require the owner sign-in and UE
-installation above.
+**Current blocker:** The signed-in Launcher is waiting for the account owner to review the Unreal Engine
+5.9 EULA. The target builds, packaging, GPU playtest, gameplay screenshots and recording require the
+completed engine installation.
