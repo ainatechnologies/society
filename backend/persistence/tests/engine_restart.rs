@@ -97,6 +97,12 @@ fn execute_once_recovers_receipt_after_restart_without_reposting_gift() {
     let resumed = world
         .join(Some(JoinCredential::Resume(&sender.token)), 20)
         .unwrap();
+    assert_eq!(
+        world
+            .execute_once(&resumed.token, request, gift.clone())
+            .unwrap(),
+        receipt
+    );
     assert!(matches!(
         world.execute_once(&sender.token, request, gift.clone()),
         Err(LifecycleError::Store(StoreError::InvalidSession))
@@ -139,7 +145,8 @@ fn audit_failure_rolls_back_world_and_receipt_in_a_migrated_database() {
     };
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        "DROP TABLE command_audit; DROP TABLE command_receipts; PRAGMA user_version = 2;",
+        "DROP TABLE pending_joins; DROP TABLE command_audit; DROP TABLE command_receipts;
+         PRAGMA user_version = 2;",
     )
     .unwrap();
     let mut world = PersistentWorld::open(&path, config(), 20).unwrap();
@@ -452,6 +459,7 @@ fn anonymous_join_requires_an_issued_guest_credential_and_resumes_after_restart(
                 311,
             )
             .unwrap();
+        world.household_view(&session.token).unwrap();
         assert_invalid(world.join(
             Some(JoinCredential::Guest {
                 credential: &credential,
@@ -467,11 +475,96 @@ fn anonymous_join_requires_an_issued_guest_credential_and_resumes_after_restart(
         .join(Some(JoinCredential::Resume(&resume)), 401)
         .unwrap();
     assert_eq!(resumed.identity, identity);
-    assert_invalid(world.join(Some(JoinCredential::Resume(&resume)), 401));
     assert!(matches!(
         world.join(Some(JoinCredential::Resume(&resumed.token)), 402),
         Err(LifecycleError::Store(StoreError::AlreadyOnline))
     ));
+    assert_invalid(world.join(Some(JoinCredential::Resume(&resume)), 403));
+}
+
+#[test]
+fn lost_guest_welcome_can_be_retried_after_restart_without_creating_another_citizen() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let (credential, lost, population) = {
+        let mut world = PersistentWorld::open(&path, config(), 10).unwrap();
+        let credential = world.issue_guest_credential(10).unwrap();
+        let session = world
+            .join(
+                Some(JoinCredential::Guest {
+                    credential: &credential,
+                    profile: profile(),
+                }),
+                11,
+            )
+            .unwrap();
+        world.session_snapshot(&session.token).unwrap();
+        let population = world.save_envelope().unwrap().world["citizens"]
+            .as_array()
+            .unwrap()
+            .len();
+        world.disconnect(&session.token, 12).unwrap();
+        (credential, session, population)
+    };
+    let mut world = PersistentWorld::open(&path, config(), 400).unwrap();
+    let guest = || {
+        Some(JoinCredential::Guest {
+            credential: &credential,
+            profile: profile(),
+        })
+    };
+    let replacement = world.join(guest(), 401).unwrap();
+    assert_eq!(replacement.identity, lost.identity);
+    assert_invalid(world.join(Some(JoinCredential::Resume(&lost.token)), 402));
+    assert_eq!(
+        world.save_envelope().unwrap().world["citizens"]
+            .as_array()
+            .unwrap()
+            .len(),
+        population
+    );
+    world.household_view(&replacement.token).unwrap();
+    drop(world);
+    let mut world = PersistentWorld::open(&path, config(), 500).unwrap();
+    assert_invalid(world.join(guest(), 501));
+}
+
+#[test]
+fn lost_resume_welcome_can_be_retried_after_restart_and_replaces_the_pending_token() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let (original, lost) = {
+        let mut world = PersistentWorld::open(&path, config(), 10).unwrap();
+        let original = world
+            .create_verified_player(PlayerId::issue(), profile())
+            .unwrap();
+        world.disconnect(&original.token, 11).unwrap();
+        let lost = world
+            .join(Some(JoinCredential::Resume(&original.token)), 12)
+            .unwrap();
+        world.session_snapshot(&lost.token).unwrap();
+        (original, lost)
+    };
+    let mut world = PersistentWorld::open(&path, config(), 20).unwrap();
+    let replacement = world
+        .join(Some(JoinCredential::Resume(&original.token)), 21)
+        .unwrap();
+    let newest = world
+        .join(Some(JoinCredential::Resume(&original.token)), 22)
+        .unwrap();
+    assert_eq!(newest.identity, original.identity);
+    assert_invalid(world.join(Some(JoinCredential::Resume(&replacement.token)), 23));
+    assert_invalid(world.join(Some(JoinCredential::Resume(&lost.token)), 23));
+    world
+        .execute(
+            &newest.token,
+            Command::SetDelegation {
+                citizen: CitizenId(newest.identity.citizen_id.0),
+                delegation: OfflineDelegation::default(),
+            },
+        )
+        .unwrap();
+    assert_invalid(world.join(Some(JoinCredential::Resume(&original.token)), 24));
 }
 
 #[test]

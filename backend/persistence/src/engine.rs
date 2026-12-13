@@ -15,7 +15,7 @@ use society_sim::{
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::{PlayerSession, Presence, StoreError, WorldStore};
+use crate::{joins::JoinProof, PlayerSession, Presence, StoreError, WorldStore};
 
 const GUEST_TTL_SECONDS: i64 = 300;
 
@@ -116,12 +116,35 @@ impl PersistentWorld {
             JoinCredential::Guest {
                 credential,
                 profile,
-            } => self.create_player(PlayerId::issue(), profile, Some((credential, now))),
-            JoinCredential::Resume(token) => {
-                let identity = self.store.identity_for_resume(token)?;
-                self.activate(identity, Some(token))
-            }
+            } => match self.retry_join(JoinProof::Guest(credential))? {
+                Some(session) => Ok(session),
+                None => self.create_player(PlayerId::issue(), profile, Some((credential, now))),
+            },
+            JoinCredential::Resume(token) => self
+                .retry_join(JoinProof::Resume(token))?
+                .ok_or(StoreError::InvalidSession.into()),
         }
+    }
+
+    fn retry_join(
+        &mut self,
+        proof: JoinProof<'_>,
+    ) -> Result<Option<PlayerSession>, LifecycleError> {
+        let Some(binding) = self.store.retry_binding(&proof)? else {
+            return Ok(None);
+        };
+        let online = binding_online(&self.world, binding.identity)?;
+        if online && !binding.fallback {
+            if let JoinProof::Resume(token) = proof {
+                self.store.confirm_join(token)?;
+            }
+            return Err(StoreError::AlreadyOnline.into());
+        }
+        let mut next = self.world.clone();
+        set_presence(&mut next, binding.identity, true)?;
+        let session = self.store.retry_join(binding, proof, &checkpoint(&next)?)?;
+        self.world = next;
+        Ok(Some(session))
     }
 
     /// Only call after a trusted account provider verifies this player ID. Never dispatch from client input.
@@ -144,7 +167,7 @@ impl PersistentWorld {
             .into_iter()
             .find(|entry| entry.identity.player_id == player_id)
             .ok_or(StoreError::NotRegistered)?;
-        self.activate(entry.identity, None)
+        self.activate(entry.identity)
     }
 
     fn create_player(
@@ -180,31 +203,19 @@ impl PersistentWorld {
         Ok(session)
     }
 
-    fn activate(
-        &mut self,
-        identity: PlayerIdentity,
-        previous: Option<&SessionToken>,
-    ) -> Result<PlayerSession, LifecycleError> {
+    fn activate(&mut self, identity: PlayerIdentity) -> Result<PlayerSession, LifecycleError> {
         if binding_online(&self.world, identity)? {
             return Err(StoreError::AlreadyOnline.into());
         }
         let mut next = self.world.clone();
         set_presence(&mut next, identity, true)?;
         let envelope = checkpoint(&next)?;
-        let session = match previous {
-            Some(token) => self.store.activate(
-                "SELECT player_id, citizen_id, online FROM players WHERE token_hash = ?1",
-                &token.fingerprint().as_slice(),
-                StoreError::InvalidSession,
-                Some(&envelope),
-            )?,
-            None => self.store.activate(
-                "SELECT player_id, citizen_id, online FROM players WHERE player_id = ?1",
-                &identity.player_id.to_string(),
-                StoreError::NotRegistered,
-                Some(&envelope),
-            )?,
-        };
+        let session = self.store.activate(
+            "SELECT player_id, citizen_id, online FROM players WHERE player_id = ?1",
+            &identity.player_id.to_string(),
+            StoreError::NotRegistered,
+            Some(&envelope),
+        )?;
         self.world = next;
         Ok(session)
     }
@@ -223,7 +234,7 @@ impl PersistentWorld {
         token: &SessionToken,
         delegation: OfflineDelegation,
     ) -> Result<(), LifecycleError> {
-        let identity = self.store.authenticate(token)?;
+        let identity = self.store.confirm_join(token)?;
         self.execute_player(
             identity,
             Command::SetDelegation {
@@ -241,7 +252,7 @@ impl PersistentWorld {
         token: &SessionToken,
         command: Command,
     ) -> Result<ExecutedCommand, LifecycleError> {
-        let identity = self.store.authenticate(token)?;
+        let identity = self.store.confirm_join(token)?;
         self.execute_player(identity, command)
     }
 
@@ -253,7 +264,7 @@ impl PersistentWorld {
         request_id: Uuid,
         command: Command,
     ) -> Result<ExecutedCommand, LifecycleError> {
-        let identity = self.store.authenticate(token)?;
+        let identity = self.store.confirm_join(token)?;
         let canonical_command = serde_json::to_vec(&command)?;
         if let Some(stored) = self.store.command_receipt(identity.player_id, request_id)? {
             if stored.command != canonical_command {
@@ -315,7 +326,26 @@ impl PersistentWorld {
     }
 
     pub fn citizen_view(&self, token: &SessionToken) -> Result<views::CitizenView, LifecycleError> {
+        let identity = self.store.confirm_join(token)?;
+        self.citizen_view_for(identity)
+    }
+
+    /// Build a server-originated welcome or snapshot without treating it as proof of delivery.
+    pub fn session_snapshot(
+        &self,
+        token: &SessionToken,
+    ) -> Result<(views::CitizenView, views::HouseholdView), LifecycleError> {
         let identity = self.store.authenticate(token)?;
+        Ok((
+            self.citizen_view_for(identity)?,
+            self.household_view_for(identity)?,
+        ))
+    }
+
+    fn citizen_view_for(
+        &self,
+        identity: PlayerIdentity,
+    ) -> Result<views::CitizenView, LifecycleError> {
         views::citizen(&self.world, ids::CitizenId(identity.citizen_id.0), true)
             .ok_or(LifecycleError::InvalidBinding)
     }
@@ -325,7 +355,14 @@ impl PersistentWorld {
         &self,
         token: &SessionToken,
     ) -> Result<views::HouseholdView, LifecycleError> {
-        let identity = self.store.authenticate(token)?;
+        let identity = self.store.confirm_join(token)?;
+        self.household_view_for(identity)
+    }
+
+    fn household_view_for(
+        &self,
+        identity: PlayerIdentity,
+    ) -> Result<views::HouseholdView, LifecycleError> {
         let citizen = self
             .world
             .citizens
