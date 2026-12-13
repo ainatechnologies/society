@@ -337,7 +337,9 @@ pub fn apply(w: &mut World, issuer: &Issuer, cmd: Command) -> Result<Outcome, Co
             if !w.businesses[b.idx()].applicants.contains(&applicant) {
                 return Err(CommandError::NotApplicant);
             }
-            if !w.citizens[applicant.idx()].is_working_age(w.tick) || !labor::qualifies(w, applicant, b) {
+            if !w.citizens[applicant.idx()].is_working_age(w.tick)
+                || !labor::qualifies(w, applicant, b)
+            {
                 return Err(CommandError::NotQualified);
             }
             if w.businesses[b.idx()].employees.len() as u32
