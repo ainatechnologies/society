@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
 import random
 import sys
 from pathlib import Path
@@ -39,7 +40,9 @@ from pbr_materials import (  # noqa: E402
 )
 
 OUT_DIR = REPO_ROOT / "assets" / "blender"
-OWNER_CHARS_DIR = Path("/home/ubuntu/work/owner-assets/exports/characters")
+DEFAULT_OWNER_CHARS_DIR = Path(
+    os.environ.get("SOCIETY_OWNER_CHARS_DIR", "/home/ubuntu/work/owner-assets/exports/characters")
+)
 
 
 def new_collection(name: str) -> bpy.types.Collection:
@@ -345,9 +348,10 @@ def build_left_hero_block(col: bpy.types.Collection, col_proxy: bpy.types.Collec
     add_box("LeftHero_UpperPlaster", (-8.35, 8.3, 5.95), (0.70, 9.8, 4.6), mat_plaster, col, bevel=0.02, tile=3.0)
     add_box("LeftHero_PlasterParapet", (-8.15, 8.3, 8.55), (0.45, 9.9, 0.75), mat_brick, col, bevel=0.02, tile=2.0)
     add_box("LeftHero_PlasterCornice", (-7.92, 8.3, 8.15), (0.55, 10.0, 0.22), mat_plaster, col, bevel=0.02, tile=2.2)
-    # Backing mass ONLY on upper story (Z = 3.7..8.4) so ground-floor workshop & Canal Cafe remain open recessed interiors!
+    # Backing mass & collision ONLY on upper story + back walls so ground-floor workshop & Canal Cafe remain walkable!
     add_box("LeftHero_Massing", (-11.2, 2.8, 6.05), (5.2, 20.6, 4.7), mat_brick, col, tile=3.0)
-    add_box("collision_left_hero_block", (-10.6, 2.8, 4.2), (5.2, 20.6, 8.4), mat_brick, col_proxy)
+    add_box("collision_left_hero_upper", (-10.6, 2.8, 6.05), (5.2, 20.6, 4.7), mat_brick, col_proxy)
+    add_box("collision_left_hero_backwall", (-12.5, 2.8, 1.9), (0.6, 20.6, 3.8), mat_brick, col_proxy)
 
     # Recessed upper shuttered windows (3 windows along brick & plaster facade)
     for idx, wy in enumerate([-4.6, -1.0, 4.4]):
@@ -511,7 +515,11 @@ def build_right_arcade_and_buildings(col: bpy.types.Collection, col_proxy: bpy.t
     add_box("Arcade_RoofSlab", (9.2, mid_y, 5.45), (3.4, total_y + 0.4, 0.32), mat_stone, col, tile=2.4)
     for i in range(n_bays):
         add_box(f"Arcade_Door_{i}", (10.22, y0 + (i + 0.5) * bay_w, 1.75), (0.14, 1.45, 2.75), mat_wood, col, tile=1.5)
-    add_box("collision_right_arcade", (9.2, mid_y, 3.2), (3.6, total_y, 6.4), mat_stone, col_proxy)
+    # Place arcade collision behind the walkable gallery (back wall + piers), keeping the gallery open
+    add_box("collision_right_arcade_backwall", (10.55, mid_y, 3.2), (0.6, total_y + 0.4, 6.4), mat_stone, col_proxy)
+    for i in range(n_bays + 1):
+        py = y0 + i * bay_w
+        add_box(f"collision_right_arcade_pier_{i}", (pier_x, py, 2.7), (0.72, 0.72, 5.4), mat_stone, col_proxy)
 
     # Foreground black wrought-iron fence at far right (Y = -8.5 to -5.5)
     add_box("Fence_TopRail", (7.4, -7.0, 1.45), (0.06, 3.0, 0.06), mat_iron, col)
@@ -744,14 +752,14 @@ def _tint_citizen_materials(meshes: list[bpy.types.Object], outfit_rgb: tuple[fl
             obj.data.materials[slot_i] = new_mat
 
 
-def build_crowd_and_hero(col: bpy.types.Collection) -> None:
+def build_crowd_and_hero(col: bpy.types.Collection, owner_chars_dir: Path = DEFAULT_OWNER_CHARS_DIR) -> None:
     """Populate 19 citizens: merged PR #26 hero + 18 posed citizens (café, workshop, sidewalk, lane)."""
-    # 1. Merged hero character from PR #26 walking along the right sidewalk!
+    # 1. Merged hero character from PR #26 walking toward camera (-Y; Adeel faces local -Y at rest)
     hero_arm, hero_meshes = append_hero_character(
         col=col,
         name_prefix="StreetHero",
-        loc=(4.95, 10.6, 0.16),
-        rot_z=math.radians(176.0),  # Walking toward camera (-Y)
+        loc=(4.65, 6.2, 0.16),
+        rot_z=math.radians(-6.0),
     )
     # Natural walking stride pose on Adeel's 163-bone rig (armature-space axes so bone roll never twists limbs)
     if hero_arm.animation_data:
@@ -773,14 +781,18 @@ def build_crowd_and_hero(col: bpy.types.Collection) -> None:
 
     # 2. 18 crowd citizens from owner bundle GLBs
     archetypes = [
-        OWNER_CHARS_DIR / "citizen_shalwar_kameez.glb",
-        OWNER_CHARS_DIR / "citizen_smart_casual.glb",
-        OWNER_CHARS_DIR / "citizen_workshop_workwear.glb",
-        OWNER_CHARS_DIR / "citizen_formal_jacket.glb",
+        owner_chars_dir / "citizen_shalwar_kameez.glb",
+        owner_chars_dir / "citizen_smart_casual.glb",
+        owner_chars_dir / "citizen_workshop_workwear.glb",
+        owner_chars_dir / "citizen_formal_jacket.glb",
     ]
     available = [p for p in archetypes if p.exists()]
     if not available:
-        print("WARNING: Owner citizen GLBs not found; skipping owner crowd import.")
+        print(
+            f"WARNING: Owner citizen GLBs not found under {owner_chars_dir}; "
+            "pass --owner-chars-dir /path/to/exports/characters to include the 18-citizen crowd.",
+            file=sys.stderr,
+        )
         return
 
     # 18 placements: (archetype_idx, loc, rot_z_deg, pose_style, outfit_rgb, decimate)
@@ -937,10 +949,12 @@ def setup_golden_hour_world_and_camera(scene: bpy.types.Scene, width: int, heigh
 
 def export_glbs(display_cols: list[bpy.types.Collection], proxy_col: bpy.types.Collection, out_dir: Path) -> None:
     """Export browser-ready display GLB (with embedded PBR textures) and collision GLB."""
-    # 1. Collision GLB
+    # 1. Collision GLB (temporarily unhide proxy collection so selection works, then re-hide)
+    proxy_col.hide_viewport = False
     bpy.ops.object.select_all(action="DESELECT")
     proxies = [o for o in proxy_col.objects if o.type == "MESH"]
     for o in proxies:
+        o.hide_viewport = False
         o.data.materials.clear()
         o["asset_role"] = "collision"
         o.select_set(True)
@@ -955,9 +969,12 @@ def export_glbs(display_cols: list[bpy.types.Collection], proxy_col: bpy.types.C
             export_extras=True,
             export_animations=False,
         )
-    # Hide collision proxies before display export & render
+    # Re-hide collision proxies before display export & render
     proxy_col.hide_render = True
     proxy_col.hide_viewport = True
+    for o in proxies:
+        o.hide_render = True
+        o.hide_viewport = True
 
     # 2. Display GLB — optimize embedded image weight for browser loading
     optimize_images_for_web_glb(max_dim=768)
@@ -993,6 +1010,7 @@ def main() -> None:
     parser.add_argument("--width", type=int, default=1344)
     parser.add_argument("--height", type=int, default=756)
     parser.add_argument("--output", type=Path, default=OUT_DIR)
+    parser.add_argument("--owner-chars-dir", type=Path, default=DEFAULT_OWNER_CHARS_DIR)
     parser.add_argument("--no-render", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.output.mkdir(parents=True, exist_ok=True)
@@ -1022,8 +1040,15 @@ def main() -> None:
     build_motorcycle("Moto_02", (2.45, 31.5, 0.0), math.radians(178.0), col_vehicles)
     build_motorcycle("Moto_03", (0.20, 39.0, 0.0), math.radians(3.0), col_vehicles)
 
-    build_crowd_and_hero(col_crowd)
+    build_crowd_and_hero(col_crowd, args.owner_chars_dir)
     setup_golden_hour_world_and_camera(scene, args.width, args.height, args.samples)
+
+    # Hide collision proxies before saving .blend so reopened scenes never render opaque collision boxes
+    col_proxy.hide_render = True
+    col_proxy.hide_viewport = True
+    for obj in col_proxy.objects:
+        obj.hide_render = True
+        obj.hide_viewport = True
 
     # Pack textures & save editable .blend
     bpy.ops.file.pack_all()
