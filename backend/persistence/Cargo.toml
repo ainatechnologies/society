@@ -1,0 +1,14 @@
+[package]
+name = "society-persistence"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[dependencies]
+fs2 = "0.4"
+rusqlite = { version = "0.31", features = ["bundled"] }
+society-identity = { path = "../identity" }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
