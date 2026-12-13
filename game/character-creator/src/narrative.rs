@@ -36,17 +36,13 @@ pub fn suggest_origin(
         return Err(CreationError::InvalidDescription);
     }
     let lowercase = description.to_ascii_lowercase();
-    let words: Vec<_> = lowercase
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
+    let words: Vec<_> = tokens(&lowercase).collect();
     let (mut cues, origin) = (Vec::new(), &mut draft.origin);
     let has = |phrase: &[&str]| words.windows(phrase.len()).any(|window| window == phrase);
-    let mut ages = words.windows(3).filter_map(|window| {
-        (window[1..] == ["years", "old"] && window[0].bytes().all(|b| b.is_ascii_digit()))
-            .then_some(window[0])
-    });
-    if let (Some(age), None) = (ages.next(), ages.next()) {
+    let mut ages = lowercase
+        .split(['.', '!', '?', ';', '\n'])
+        .flat_map(character_ages);
+    if let Some(age) = ages.next().filter(|first| ages.all(|age| age == *first)) {
         draft.identity.age = age
             .parse::<u8>()
             .ok()
@@ -131,6 +127,25 @@ pub fn suggest_origin(
     Ok(OriginSuggestion {
         draft,
         recognized_cues: cues,
+    })
+}
+
+fn tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+}
+
+fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
+    let words: Vec<_> = tokens(sentence).collect();
+    (0..words.len()).filter_map(move |index| {
+        let word = words[index];
+        if !word.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let first_person =
+            words[..index].ends_with(&["i", "am"]) || words[..index].ends_with(&["i", "m"]);
+        let subjectless = index == 0 && words[1..].starts_with(&["years", "old"]);
+        (first_person || subjectless).then_some(word)
     })
 }
 

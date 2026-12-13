@@ -239,6 +239,26 @@ fn narrative_ambiguity_and_invalid_drafts_do_not_override_world_or_allocation() 
 }
 
 #[test]
+fn narrative_ages_only_describe_the_player_character() {
+    let (draft, world) = fixture();
+    for description in ["My mother is 52 years old.", "My sibling is 14 years old."] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.identity.age, draft.identity.age);
+        assert!(!suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+    for (description, age) in [
+        ("My mother is 52 years old, and I am 21 years old.", 21),
+        ("I am 25, and my mother is 52 years old.", 25),
+        ("I’m 26.", 26),
+        ("27 years old. My mother is 52 years old.", 27),
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.identity.age, age);
+        assert!(suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+}
+
+#[test]
 fn cli_exchanges_json_without_an_engine_or_renderer() {
     let run = |payload: &Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_society-character-creation"))
