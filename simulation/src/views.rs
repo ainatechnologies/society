@@ -8,7 +8,7 @@ use crate::economy::BusinessKind;
 use crate::ids::{BusinessId, CitizenId, EventId, HouseholdId};
 use crate::narratives::chronicle;
 use crate::narratives::memory::KnowledgeSource;
-use crate::relationships::Tie;
+use crate::world::social::Tie;
 use crate::world::World;
 use crate::{format_money, Money};
 use schemars::JsonSchema;

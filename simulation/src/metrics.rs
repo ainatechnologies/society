@@ -2,7 +2,7 @@
 
 use crate::citizens::PartnerStatus;
 use crate::economy::ledger::{AccountOwner, MUNICIPALITY};
-use crate::relationships::Tie;
+use crate::world::social::Tie;
 use crate::world::World;
 use crate::Money;
 use schemars::JsonSchema;

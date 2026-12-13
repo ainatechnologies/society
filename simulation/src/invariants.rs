@@ -142,7 +142,7 @@ pub fn check(w: &World) -> Vec<String> {
             if matches!(p.status, PartnerStatus::Married { .. })
                 && !w
                     .social
-                    .has_tie(c.id, p.citizen, crate::relationships::Tie::Spouse)
+                    .has_tie(c.id, p.citizen, crate::world::social::Tie::Spouse)
             {
                 fail(format!(
                     "{} married to {} without spouse tie",

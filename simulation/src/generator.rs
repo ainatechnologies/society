@@ -12,7 +12,7 @@ use crate::institutions::Municipality;
 use crate::metrics::MetricsLog;
 use crate::names;
 use crate::narratives::events::EventLog;
-use crate::relationships::{SocialGraph, Tie};
+use crate::world::social::{SocialGraph, Tie};
 use crate::time::{Tick, DAYS_PER_YEAR};
 use crate::world::{DailyCounters, ExternalMarket, Household, World};
 use crate::{sikka, Money};

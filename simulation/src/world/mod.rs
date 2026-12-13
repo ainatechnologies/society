@@ -1,6 +1,7 @@
 //! The authoritative world state and its hourly step.
 
 pub mod household;
+pub mod social;
 
 use crate::autonomy;
 use crate::citizens::Citizen;
@@ -12,7 +13,7 @@ use crate::institutions::Municipality;
 use crate::metrics::MetricsLog;
 use crate::narratives::events::{EventKind, EventLog, Visibility, WorldEvent};
 use crate::narratives::memory::{self, KnowledgeSource, Memory};
-use crate::relationships::SocialGraph;
+use crate::world::social::SocialGraph;
 use crate::time::Tick;
 use crate::Money;
 pub use household::Household;

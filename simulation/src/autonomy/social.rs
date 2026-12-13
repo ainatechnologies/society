@@ -5,7 +5,7 @@ use crate::citizens::{Activity, Location, Partner, PartnerStatus};
 use crate::ids::CitizenId;
 use crate::narratives::events::{EventKind, Visibility};
 use crate::narratives::memory::{self, KnowledgeSource, Memory};
-use crate::relationships::Tie;
+use crate::world::social::Tie;
 use crate::world::World;
 use rand::seq::SliceRandom;
 use rand::Rng;

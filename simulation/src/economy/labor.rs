@@ -7,7 +7,7 @@ use crate::economy::housing::{Occupant, PropertyKind};
 use crate::economy::ledger::{AccountOwner, TxReason, MUNICIPALITY};
 use crate::ids::{BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
-use crate::relationships::Tie;
+use crate::world::social::Tie;
 use crate::world::World;
 use crate::Money;
 use rand::Rng;
