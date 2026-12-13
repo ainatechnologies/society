@@ -119,6 +119,39 @@ fn conception_requires_finances_and_room_and_birth_keeps_both_parent_ids() {
 }
 
 #[test]
+fn eviction_reserves_a_place_for_the_expected_newborn() {
+    let mut w = generator::empty_world(config(14, 2));
+    let h = home(&mut w, 3, sikka(2000));
+    let mother = citizen(&mut w, h, 27, Sex::Female);
+    let father = citizen(&mut w, h, 28, Sex::Male);
+    let small = generator::new_property(
+        &mut w,
+        PropertyKind::Residential { capacity: 2 },
+        PropertyOwner::Municipality,
+        0,
+    );
+    let fits = generator::new_property(
+        &mut w,
+        PropertyKind::Residential { capacity: 3 },
+        PropertyOwner::Municipality,
+        sikka(1),
+    );
+    w.citizens[mother.idx()].population.pregnancy = Some(Pregnancy {
+        other_parent: father,
+        due_day: 31,
+    });
+    w.households[h.idx()].rent_arrears_months = 2;
+    w.tick = Tick::from_day_hour(30, 0);
+    crate::economy::housing::collect_household_rent(&mut w);
+    assert_eq!(w.households[h.idx()].residence, fits);
+    assert!(w.properties[small.idx()].is_vacant());
+    w.tick = Tick::from_day_hour(31, 0);
+    births(&mut w);
+    assert_eq!(w.households[h.idx()].members.len(), 3);
+    assert!(invariants::check(&w).is_empty());
+}
+
+#[test]
 fn owner_death_settles_business_and_estate_without_creating_money() {
     let mut w = generator::empty_world(config(17, 2));
     let estate = home(&mut w, 2, 0);

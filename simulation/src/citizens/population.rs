@@ -9,6 +9,7 @@ use crate::generator;
 use crate::ids::{CitizenId, HouseholdId};
 use crate::time::{Tick, DAYS_PER_YEAR};
 use crate::world::social::Tie;
+use crate::world::Household;
 use crate::{names, sikka, World};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -114,6 +115,14 @@ pub(crate) fn start_of_day(w: &mut World) {
     }
 }
 
+pub(crate) fn housing_slots_needed(w: &World, h: &Household) -> usize {
+    h.members.len()
+        + h.members
+            .iter()
+            .filter(|&&id| w.citizen(id).population.pregnancy.is_some())
+            .count()
+}
+
 fn conceive(w: &mut World) {
     for i in 0..w.citizens.len() {
         let c = &w.citizens[i];
@@ -137,18 +146,13 @@ fn conceive(w: &mut World) {
         let PropertyKind::Residential { capacity } = home.kind else {
             continue;
         };
-        let expected = h
-            .members
-            .iter()
-            .filter(|&&id| w.citizen(id).population.pregnancy.is_some())
-            .count();
         if !(18..46).contains(&age)
             || !other.is_resident()
             || !other.is_ai()
             || other.sex != Sex::Male
             || other.household != h.id
             || !(18..66).contains(&other.age_years(w.tick))
-            || h.members.len() + expected >= capacity as usize
+            || housing_slots_needed(w, h) >= capacity as usize
             || h.rent_arrears_months > 0
             || h.members.iter().any(|&id| {
                 w.tick.day_index() as i64 - w.citizen(id).birth_day < DAYS_PER_YEAR as i64

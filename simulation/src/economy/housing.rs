@@ -1,5 +1,6 @@
 //! Residential and commercial property, rent and eviction.
 
+use crate::citizens::population::housing_slots_needed;
 use crate::economy::ledger::{TxReason, MUNICIPALITY};
 use crate::ids::{BusinessId, HouseholdId, PropertyId};
 use crate::narratives::events::{EventKind, Visibility};
@@ -95,7 +96,7 @@ pub fn collect_household_rent(w: &mut World) {
 fn evict_to_public_housing(w: &mut World, hid: HouseholdId) {
     let current = w.households[hid.idx()].residence;
     let current_rent = w.properties[current.idx()].monthly_rent;
-    let residents = w.households[hid.idx()].members.len();
+    let slots_needed = housing_slots_needed(w, &w.households[hid.idx()]);
     let target = w
         .properties
         .iter()
@@ -103,7 +104,7 @@ fn evict_to_public_housing(w: &mut World, hid: HouseholdId) {
             p.is_vacant()
                 && p.owner == PropertyOwner::Municipality
                 && matches!(p.kind, PropertyKind::Residential { capacity }
-                    if !w.config.population_dynamics || capacity as usize >= residents)
+                    if !w.config.population_dynamics || capacity as usize >= slots_needed)
                 && p.monthly_rent < current_rent
         })
         .min_by_key(|p| (p.monthly_rent, p.id))
