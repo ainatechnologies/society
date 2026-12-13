@@ -1073,7 +1073,11 @@ impl EconomyWorld {
     }
 
     fn settle(&mut self, from: AccountId, to: AccountId, due: i128, reason: TxReason) -> i128 {
-        if from == BANK && self.bank.resolution.is_some() && reason != TxReason::ReserveResolution {
+        if from == BANK
+            && self.bank.resolution.is_some()
+            && reason != TxReason::ReserveResolution
+            && !(reason == TxReason::Payroll && self.bank.claims() == 0)
+        {
             return 0;
         }
         let headroom = if to == EXTERNAL {
@@ -1484,5 +1488,44 @@ impl EconomyWorld {
             return Err("invalid bank claim or loan");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payroll_has_access_to_recovered_cash_only_after_depositors_are_paid() {
+        let mut world = EconomyWorld::seed_nahrabad(15);
+        let bank_business = 6;
+        let employee = CitizenId(6);
+        let depositor = CitizenId(0);
+        world.move_savings(depositor, 5_000, true).unwrap();
+        let borrower = Borrower::Household(HouseholdId(0));
+        let loan = world.take_loan(depositor, borrower, 30_000, None).unwrap();
+        world.businesses[bank_business]
+            .wages_due
+            .insert(employee, 1_000);
+        world
+            .post(BANK, EXTERNAL, world.cash(BANK) - 100, TxReason::Restocking)
+            .unwrap();
+        world.check_resolution();
+        assert!(world.resolution().is_some());
+        world.payroll(bank_business);
+        assert_eq!(world.cash(BANK), 100);
+        assert_eq!(world.businesses[bank_business].wages_due[&employee], 1_000);
+
+        world.repay_loan(loan as usize, 6_000).unwrap();
+        world.reconcile_deposits();
+        assert_eq!(world.bank.claims(), 0);
+        assert!(world.resolution().is_some());
+        world.payroll(bank_business);
+        assert!(world.businesses[bank_business].wages_due.is_empty());
+        let tx = world.ledger.transactions().last().unwrap();
+        assert_eq!(
+            (tx.from, tx.reason, tx.amount),
+            (BANK, TxReason::Payroll, 1_000)
+        );
     }
 }
