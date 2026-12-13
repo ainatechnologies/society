@@ -305,6 +305,7 @@ fn export(w: &mut World, b: BusinessId, keep: u32, base_price: Money) -> u32 {
 }
 
 pub fn end_of_day(w: &mut World) {
+    let food_strained = food_supply_strained(w);
     for bi in 0..w.businesses.len() {
         if !w.businesses[bi].is_operating() {
             continue;
@@ -322,7 +323,7 @@ pub fn end_of_day(w: &mut World) {
             _ => {}
         }
     }
-    if food_supply_strained(w) {
+    if food_strained {
         emergency_food(w);
     }
     // Exports happen after domestic restocking so local demand is served first.
@@ -568,5 +569,47 @@ pub fn weekly_discretionary(w: &mut World) {
         }
         let h = &mut w.households[hi];
         h.comfort = (h.comfort + 0.1).min(1.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::SimConfig;
+    use crate::generator::generate;
+
+    #[test]
+    fn daytime_stockout_triggers_aid_even_when_grocers_restock() {
+        let mut w = generate(SimConfig::new(2, 60));
+        w.municipality.last_month_spend = sikka(20_000);
+        for household in &mut w.households {
+            household.food = 1;
+        }
+        let household = &mut w.households[0];
+        household.food = 0;
+        w.ledger.transfer_up_to(
+            w.tick,
+            household.account,
+            EXTERNAL,
+            Money::MAX,
+            TxReason::Import,
+        );
+
+        assert!(!food_supply_strained(&w));
+        let mut stocked = w.clone();
+        end_of_day(&mut stocked);
+        assert_eq!(stocked.households[0].food, 0);
+
+        for grocer in w
+            .businesses
+            .iter_mut()
+            .filter(|b| b.kind == BusinessKind::Grocer)
+        {
+            grocer.inventory = 0;
+        }
+        assert!(food_supply_strained(&w));
+        end_of_day(&mut w);
+        assert!(!food_supply_strained(&w));
+        assert!(w.households[0].food > 0);
     }
 }
