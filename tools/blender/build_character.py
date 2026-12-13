@@ -190,7 +190,6 @@ def skin_surface(skin):
     nodes = skin.node_tree.nodes
     links = skin.node_tree.links
     shader = nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value = (1, 1, 1, 1)
     shader.inputs["Roughness"].default_value = .57
     shader.inputs["Specular IOR Level"].default_value = .31
     shader.inputs["Subsurface Weight"].default_value = .20
@@ -851,7 +850,8 @@ def main():
         SCALE = options.height_m / (max(points[i].y for i in ids) - FLOOR)
         bvh = BVHTree.FromPolygons(points, [[i for i, _ in row] for row in body_faces])
         rig, weights = make_rig(archive, points, anatomy)
-        skin = material("Skin · warm umber complexion", (.244, .107, .061), .57)
+        tone = .66 if options.complexion == "deep" else 1
+        skin = material("Skin · warm umber complexion", tuple(tone * c for c in (.244, .107, .061)), .57)
         skin_surface(skin)
         fitting, fitting_map = obj_part("Body_Fitting", points, uv, body_faces, skin, authoring)
         def exposed(index):
@@ -861,7 +861,7 @@ def main():
         body, remap = obj_part("Body", points, uv, visible_faces, skin, anatomy)
         eyes = sum((points[i] for i in sorted({i for f in groups["helper-l-eye"] for i, _ in f})), Vector()) / 72
         for item, mapping in ((body, remap), (fitting, fitting_map)):
-            skin_paint(item, points, mapping, eyes, .66 if options.complexion == "deep" else 1)
+            skin_paint(item, points, mapping, eyes, tone)
             blend_shapes(archive, item, mapping)
             attach(item, rig, [normalize(weights[i]) for i in mapping])
         subd(body, 2)

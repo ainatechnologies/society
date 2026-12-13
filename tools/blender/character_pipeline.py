@@ -97,6 +97,11 @@ def verify(out, formats):
                        for obj in bpy.data.objects), "Authoring/studio objects leaked into export"
         assert len(rig.data.bones) >= 70
         body, = [obj for obj in meshes if obj.name.startswith("Body") and obj.data.shape_keys]
+        if fmt == "fbx":
+            skin = body.data.materials[0].node_tree.nodes.get("Principled BSDF")
+            r, g, b = skin.inputs["Base Color"].default_value[:3]
+            assert 0 < b < g < r < .5, f"FBX skin diffuse is not brown: {(r, g, b)}"
+            print(f"FBX skin base colour (linear RGB): ({r:.4f}, {g:.4f}, {b:.4f})")
         keys = body.data.shape_keys.key_blocks
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
