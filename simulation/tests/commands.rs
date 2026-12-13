@@ -434,16 +434,16 @@ fn online_player_can_work_shift_and_earn_wages() {
         2
     );
 
-    // Exhaustion blocks work.
+    // Staying online past exhaustion does not soft-lock manual WorkShift (no rest command yet).
     w.run_hours(1);
-    w.citizens[me.idx()].needs.energy = 0.96;
-    assert!(matches!(
-        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
-        Err(CommandError::Unavailable(_))
-    ));
+    w.citizens[me.idx()].needs.energy = 1.0;
+    apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        3
+    );
 
     // Weekly payroll pays the connected player for the hours worked.
-    w.citizens[me.idx()].needs.energy = 0.2;
     let wages_before = w.citizen(me).stats.wages_earned;
     w.run_days(7);
     assert!(

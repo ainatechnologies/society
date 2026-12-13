@@ -348,9 +348,6 @@ pub fn apply(w: &mut World, issuer: &Issuer, cmd: Command) -> Result<Outcome, Co
                     "weekly work hour limit reached".into(),
                 ));
             }
-            if w.citizens[c.idx()].needs.energy > 0.95 {
-                return Err(CommandError::Unavailable("too exhausted to work".into()));
-            }
             crate::autonomy::perform_work_hour(w, c, emp.business);
             Ok(Outcome::Done)
         }

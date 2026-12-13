@@ -59,7 +59,7 @@ same `Citizen` representation.
 | `SetPresence { citizen, online }` | multiplayer | Online humans act only by command; offline humans follow their delegation |
 | `SetDelegation { citizen, delegation }` | client | What the engine may do for an offline player (go to work, buy essentials) |
 | `Move { citizen, location }` | client / multiplayer | Moves a citizen to a valid home, operating business, or the public square and wakes them if asleep |
-| `WorkShift { citizen }` | client | Logs one work hour at the citizen's open employer (max once per tick, subject to weekly hours and energy limits) |
+| `WorkShift { citizen }` | client | Logs one work hour at the citizen's open employer (max once per tick, subject to weekly hours limit) |
 | `ApplyForJob { citizen, business }` | client / AI | Joins the applicant list; the owner (or the engine for AI owners) decides at day end |
 | `QuitJob { citizen }` | client / AI | Leaves current job |
 | `Hire { owner, business, applicant }` | client | Owner hires a citizen who applied |
