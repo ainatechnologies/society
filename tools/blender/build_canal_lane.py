@@ -312,11 +312,15 @@ def build_left_hero_block(col: bpy.types.Collection, col_proxy: bpy.types.Collec
     mat_ivy = make_foliage_mat("Mat_Ivy_Vine", tint=(0.75, 0.84, 0.68))
 
     # --- 1. AUTO & TYRE REPAIR WORKSHOP (Y = -7.5 to +2.0, X = -8.0 to -12.8) ---
-    # Deep recessed garage bay shell
+    # Deep recessed garage bay shell + matching collision proxies (back/side walls + walkable floor)
     add_box("Workshop_BackWall", (-12.5, -2.75, 1.9), (0.35, 9.5, 3.8), mat_dark_int, col)
     add_box("Workshop_SideWall_S", (-10.2, -7.4, 1.9), (4.8, 0.35, 3.8), mat_concrete, col)
     add_box("Workshop_SideWall_N", (-10.2, 2.0, 1.9), (4.8, 0.40, 3.8), mat_brick, col, tile=2.4)
     add_box("Workshop_Floor", (-10.2, -2.75, 0.14), (4.8, 9.5, 0.12), mat_concrete, col, tile=2.5)
+    add_box("collision_workshop_backwall", (-12.5, -2.75, 1.9), (0.35, 9.5, 3.8), mat_dark_int, col_proxy)
+    add_box("collision_workshop_sidewall_s", (-10.2, -7.4, 1.9), (4.8, 0.35, 3.8), mat_concrete, col_proxy)
+    add_box("collision_workshop_sidewall_n", (-10.2, 2.0, 1.9), (4.8, 0.40, 3.8), mat_brick, col_proxy)
+    add_box("collision_workshop_floor", (-10.2, -2.75, 0.14), (4.8, 9.5, 0.12), mat_concrete, col_proxy)
     add_box("Workshop_Overhang", (-8.0, -2.75, 3.65), (2.2, 9.8, 0.28), mat_concrete, col, bevel=0.03, tile=2.0)
     # Rolled corrugated shutter at top of opening
     add_box("Workshop_Shutter_Top", (-8.15, -2.75, 3.22), (0.28, 8.8, 0.58), mat_shutter, col, tile=1.6)
@@ -348,10 +352,9 @@ def build_left_hero_block(col: bpy.types.Collection, col_proxy: bpy.types.Collec
     add_box("LeftHero_UpperPlaster", (-8.35, 8.3, 5.95), (0.70, 9.8, 4.6), mat_plaster, col, bevel=0.02, tile=3.0)
     add_box("LeftHero_PlasterParapet", (-8.15, 8.3, 8.55), (0.45, 9.9, 0.75), mat_brick, col, bevel=0.02, tile=2.0)
     add_box("LeftHero_PlasterCornice", (-7.92, 8.3, 8.15), (0.55, 10.0, 0.22), mat_plaster, col, bevel=0.02, tile=2.2)
-    # Backing mass & collision ONLY on upper story + back walls so ground-floor workshop & Canal Cafe remain walkable!
+    # Backing mass & upper-story collision (ground-floor workshop & café have individual wall/floor proxies)
     add_box("LeftHero_Massing", (-11.2, 2.8, 6.05), (5.2, 20.6, 4.7), mat_brick, col, tile=3.0)
     add_box("collision_left_hero_upper", (-10.6, 2.8, 6.05), (5.2, 20.6, 4.7), mat_brick, col_proxy)
-    add_box("collision_left_hero_backwall", (-12.5, 2.8, 1.9), (0.6, 20.6, 3.8), mat_brick, col_proxy)
 
     # Recessed upper shuttered windows (3 windows along brick & plaster facade)
     for idx, wy in enumerate([-4.6, -1.0, 4.4]):
@@ -409,6 +412,9 @@ def build_left_hero_block(col: bpy.types.Collection, col_proxy: bpy.types.Collec
     add_box("CafeFront_BackWall", (-11.0, 7.7, 1.95), (0.35, 11.0, 3.8), mat_cafe_wall, col, tile=2.4)
     add_box("CafeFront_NorthWall", (-9.4, 13.05, 1.95), (3.6, 0.35, 3.8), mat_brick, col, tile=2.2)
     add_box("CafeFront_Floor", (-9.4, 7.7, 0.16), (3.4, 10.6, 0.12), mat_concrete, col, tile=2.0)
+    add_box("collision_cafe_backwall", (-11.0, 7.7, 1.95), (0.35, 11.0, 3.8), mat_cafe_wall, col_proxy)
+    add_box("collision_cafe_northwall", (-9.4, 13.05, 1.95), (3.6, 0.35, 3.8), mat_brick, col_proxy)
+    add_box("collision_cafe_floor", (-9.4, 7.7, 0.16), (3.4, 10.6, 0.12), mat_concrete, col_proxy)
     add_box("CafeFront_Header", (-8.05, 7.7, 3.45), (0.45, 10.8, 0.42), mat_wood_carved, col, tile=1.5)
     # Sloped corrugated/canvas awning extending over sidewalk
     add_box("CafeFront_Awning", (-6.95, 7.7, 3.22), (2.45, 10.6, 0.08), mat_shutter, col, rot=(0.0, 0.22, 0.0), tile=1.8)
@@ -515,7 +521,8 @@ def build_right_arcade_and_buildings(col: bpy.types.Collection, col_proxy: bpy.t
     add_box("Arcade_RoofSlab", (9.2, mid_y, 5.45), (3.4, total_y + 0.4, 0.32), mat_stone, col, tile=2.4)
     for i in range(n_bays):
         add_box(f"Arcade_Door_{i}", (10.22, y0 + (i + 0.5) * bay_w, 1.75), (0.14, 1.45, 2.75), mat_wood, col, tile=1.5)
-    # Place arcade collision behind the walkable gallery (back wall + piers), keeping the gallery open
+    # Place arcade collision on walkable plinth floor, rear wall, and piers, keeping the gallery open
+    add_box("collision_right_arcade_plinth", (8.8, mid_y, 0.30), (3.4, n_bays * bay_w + 1.2, 0.32), mat_stone, col_proxy)
     add_box("collision_right_arcade_backwall", (10.55, mid_y, 3.2), (0.6, total_y + 0.4, 6.4), mat_stone, col_proxy)
     for i in range(n_bays + 1):
         py = y0 + i * bay_w
