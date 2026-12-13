@@ -884,6 +884,7 @@ impl EconomyWorld {
             accrued_interest: 0,
             annual_rate_basis_points: if collateral.is_some() { 800 } else { 1_200 },
             monthly_installment: (amount / 12).max(1),
+            paid_this_month: 0,
             collateral,
             delinquent_months: 0,
         });
@@ -901,9 +902,14 @@ impl EconomyWorld {
             amount,
             TxReason::LoanRepayment,
         )?;
-        self.bank.loans[index].apply_payment(amount);
-        if self.bank.loans[index].outstanding() == 0 {
-            self.bank.loans[index].delinquent_months = 0;
+        let loan = &mut self.bank.loans[index];
+        loan.apply_payment(amount);
+        loan.paid_this_month = loan
+            .paid_this_month
+            .saturating_add(amount)
+            .min(loan.monthly_installment);
+        if loan.outstanding() == 0 {
+            loan.delinquent_months = 0;
         }
         Ok(tx)
     }
@@ -1305,11 +1311,13 @@ impl EconomyWorld {
         }
         for i in 0..self.bank.loans.len() {
             let loan = &mut self.bank.loans[i];
+            let installment_remaining =
+                loan.monthly_installment - std::mem::take(&mut loan.paid_this_month);
             if loan.outstanding() == 0 {
                 continue;
             }
             loan.accrue();
-            let due = i128::from(loan.monthly_installment).min(loan.outstanding());
+            let due = i128::from(installment_remaining).min(loan.outstanding());
             let borrower = loan.borrower;
             let paid = self.settle(
                 self.account_for(borrower),

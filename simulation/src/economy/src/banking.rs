@@ -22,6 +22,8 @@ pub struct Loan {
     pub accrued_interest: i128,
     pub annual_rate_basis_points: u32,
     pub monthly_installment: Money,
+    #[serde(default)]
+    pub(crate) paid_this_month: Money,
     pub collateral: Option<Collateral>,
     pub delinquent_months: u32,
 }

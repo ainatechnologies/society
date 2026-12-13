@@ -595,13 +595,63 @@ fn loans_and_deposits_preserve_cash_and_validate_collateral() {
     assert_eq!(world.household_view(household).unwrap().debt, 20_000);
     world.run_ticks(HOURS_PER_MONTH);
     assert_eq!(world.household_view(household).unwrap().savings, 12_020);
-    assert!(
-        world.loans()[0].outstanding() > 18_000,
-        "monthly interest accrues before installment"
-    );
-    assert!(
-        world.loans()[0].outstanding() < 20_000,
-        "installment reduces debt"
+    assert_eq!(
+        world.loans()[0].outstanding(),
+        20_133,
+        "interest accrues, but this month's installment is already paid"
     );
     world.verify_invariants().unwrap();
+}
+
+#[test]
+fn month_end_collects_only_unpaid_installment_and_resets_credit() {
+    use EconomyCommand::*;
+    let mut world = EconomyWorld::seed_nahrabad(14);
+    let citizen = CitizenId(0);
+    system(
+        &mut world,
+        TakeLoan {
+            citizen,
+            borrower: Borrower::Household(HouseholdId(0)),
+            amount: 24_000,
+            collateral: None,
+        },
+    )
+    .unwrap();
+    for amount in [250, 500] {
+        system(
+            &mut world,
+            RepayLoan {
+                citizen,
+                loan: 0,
+                amount,
+            },
+        )
+        .unwrap();
+    }
+    world.run_ticks(HOURS_PER_MONTH);
+    let repayments_at = |world: &EconomyWorld, tick| {
+        world
+            .ledger()
+            .transactions()
+            .iter()
+            .filter(|tx| tx.tick == Tick(tick) && tx.reason == TxReason::LoanRepayment)
+            .map(|tx| tx.amount)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(repayments_at(&world, HOURS_PER_MONTH), [1_250]);
+    system(
+        &mut world,
+        RepayLoan {
+            citizen,
+            loan: 0,
+            amount: 3_000,
+        },
+    )
+    .unwrap();
+    world.run_ticks(HOURS_PER_MONTH);
+    assert!(repayments_at(&world, 2 * HOURS_PER_MONTH).is_empty());
+    world.run_ticks(HOURS_PER_MONTH);
+    assert_eq!(repayments_at(&world, 3 * HOURS_PER_MONTH), [2_000]);
+    assert_eq!(world.loans()[0].delinquent_months, 0);
 }
