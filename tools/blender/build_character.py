@@ -216,15 +216,10 @@ def skin_surface(skin):
 
     pore = texture("ShaderNodeTexVoronoi", "Pore depressions", 2700).outputs["Distance"]
     micro = texture("ShaderNodeTexNoise", "Broken skin grain", 1030).outputs["Fac"]
-    patches = texture("ShaderNodeTexNoise", "Sebum and dry patches", 75).outputs["Fac"]
     surface = nodes.new("ShaderNodeVertexColor")
     surface.layer_name = "SkinResponse"
     response = nodes.new("ShaderNodeSeparateColor")
     links.new(surface.outputs["Color"], response.inputs["Color"])
-    regional = math_node("MULTIPLY", response.outputs["Red"], .17)
-    patchy = math_node("MULTIPLY", patches, .19)
-    rough = math_node("ADD", math_node("ADD", .40, regional), patchy)
-    links.new(rough, shader.inputs["Roughness"])
     oily = math_node("SUBTRACT", .42, math_node("MULTIPLY", response.outputs["Red"], .18))
     spec = math_node("ADD", oily, math_node("MULTIPLY", micro, .065))
     links.new(spec, shader.inputs["Specular IOR Level"])
