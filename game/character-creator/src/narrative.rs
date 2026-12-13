@@ -195,7 +195,9 @@ fn character_ages(clause: &str, subjectless: bool) -> impl Iterator<Item = &str>
         let suffix = &words[index + 1..];
         let explicit_age =
             suffix.starts_with(&["years", "old"]) && (first_person || (subjectless && index == 0));
-        (explicit_age || (first_person && suffix.is_empty())).then_some(word)
+        let ends_age_clause =
+            suffix.is_empty() || matches!(suffix, ["and" | "but" | "yet" | "so" | "or", _, ..]);
+        (explicit_age || (first_person && ends_age_clause)).then_some(word)
     })
 }
 

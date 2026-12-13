@@ -302,6 +302,19 @@ fn narrative_accepts_temporal_modifiers_in_an_age_statement() {
 }
 
 #[test]
+fn narrative_reads_first_person_age_before_a_trailing_clause() {
+    let (draft, world) = fixture();
+    for (description, age) in [
+        ("I'm 25 and want to start a business.", 25),
+        ("I am 26 but my sister is 22 years old.", 26),
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.identity.age, age, "{description}");
+        assert!(suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+}
+
+#[test]
 fn narrative_only_adds_affirmative_ambitions() {
     let (draft, world) = fixture();
     for description in [
