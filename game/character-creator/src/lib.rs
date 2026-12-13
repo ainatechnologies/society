@@ -1,6 +1,10 @@
+mod engine;
 mod model;
 mod narrative;
 
+pub use engine::{
+    create_live_character, CreatedCharacter, EngineAmbition, LiveCharacterRequest, Sex,
+};
 pub use model::*;
 pub use narrative::{suggest_origin, NarrativeCue, OriginSuggestion};
 
