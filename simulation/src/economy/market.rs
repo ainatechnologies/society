@@ -15,20 +15,33 @@ fn record_sale(w: &mut World, b: BusinessId, amount: Money, units: u32) {
     s.sold_today += units;
 }
 
-/// Whether the business has a free counter this hour (staff on shift x service rate).
-fn try_serve(w: &mut World, b: BusinessId) -> bool {
+fn has_capacity(w: &World, b: BusinessId) -> bool {
+    let biz = &w.businesses[b.idx()];
+    let served = if biz.stats.served_hour == w.tick.0 {
+        biz.stats.served_this_hour
+    } else {
+        0
+    };
+    served < biz.stats.on_shift * biz.kind.service_per_staff_hour()
+}
+
+fn record_served(w: &mut World, b: BusinessId) {
     let tick = w.tick.0;
     let biz = &mut w.businesses[b.idx()];
     if biz.stats.served_hour != tick {
         biz.stats.served_hour = tick;
         biz.stats.served_this_hour = 0;
     }
-    let capacity = biz.stats.on_shift * biz.kind.service_per_staff_hour();
-    if biz.stats.served_this_hour < capacity {
-        biz.stats.served_this_hour += 1;
+    biz.stats.served_this_hour += 1;
+}
+
+/// Whether the business has a free counter this hour (staff on shift x service rate).
+fn try_serve(w: &mut World, b: BusinessId) -> bool {
+    if has_capacity(w, b) {
+        record_served(w, b);
         true
     } else {
-        biz.stats.turned_away_week += 1;
+        w.businesses[b.idx()].stats.turned_away_week += 1;
         false
     }
 }
@@ -53,6 +66,7 @@ fn open_sellers(w: &World, kind: BusinessKind, customer: CitizenId) -> Vec<Busin
 }
 
 /// A shopper buys groceries for their household. Returns units bought.
+/// Leaves world state untouched if no grocer can serve the purchase.
 pub fn buy_food(w: &mut World, shopper: CitizenId, hh: HouseholdId) -> u32 {
     let want = w.households[hh.idx()]
         .food_target()
@@ -61,26 +75,33 @@ pub fn buy_food(w: &mut World, shopper: CitizenId, hh: HouseholdId) -> u32 {
         return 0;
     }
     let acct = w.households[hh.idx()].account;
+    let balance = w.ledger.balance(acct);
     let tick = w.tick;
-    w.today.grocery_trips += 1;
+    let mut turned_away = Vec::new();
     for b in open_sellers(w, BusinessKind::Grocer, shopper) {
-        if w.ledger.balance(acct) < w.businesses[b.idx()].price {
-            continue;
-        }
-        if !try_serve(w, b) {
-            continue;
-        }
         let (price, inventory, biz_acct) = {
             let biz = &w.businesses[b.idx()];
             (biz.price, biz.inventory, biz.account)
         };
-        let affordable = (w.ledger.balance(acct) / price.max(1)).max(0) as u32;
-        let qty = want.min(affordable).min(inventory);
-        if inventory < want {
-            w.businesses[b.idx()].stats.stockouts_week += 1;
+        if balance < price {
+            continue;
         }
+        if !has_capacity(w, b) {
+            turned_away.push(b);
+            continue;
+        }
+        let affordable = (balance / price.max(1)).max(0) as u32;
+        let qty = want.min(affordable).min(inventory);
         if qty == 0 {
             return 0;
+        }
+        for missed in turned_away {
+            w.businesses[missed.idx()].stats.turned_away_week += 1;
+        }
+        w.today.grocery_trips += 1;
+        record_served(w, b);
+        if inventory < want {
+            w.businesses[b.idx()].stats.stockouts_week += 1;
         }
         w.ledger
             .transfer(
@@ -157,18 +178,28 @@ pub fn buy_goods(w: &mut World, shopper: CitizenId, hh: HouseholdId) -> bool {
 }
 
 /// A citizen buys a meal at a cafe. Returns the cafe if served.
+/// Leaves world state untouched if no cafe can serve the meal.
 pub fn buy_meal(w: &mut World, c: CitizenId) -> Option<BusinessId> {
     let hh = w.citizens[c.idx()].household;
     let acct = w.households[hh.idx()].account;
+    let balance = w.ledger.balance(acct);
+    let mut turned_away = Vec::new();
     for b in open_sellers(w, BusinessKind::Cafe, c) {
-        let price = w.businesses[b.idx()].price;
-        if w.ledger.balance(acct) < price * 2 {
+        let (price, biz_acct) = {
+            let biz = &w.businesses[b.idx()];
+            (biz.price, biz.account)
+        };
+        if balance < price * 2 {
             return None;
         }
-        if !try_serve(w, b) {
+        if !has_capacity(w, b) {
+            turned_away.push(b);
             continue;
         }
-        let biz_acct = w.businesses[b.idx()].account;
+        for missed in turned_away {
+            w.businesses[missed.idx()].stats.turned_away_week += 1;
+        }
+        record_served(w, b);
         w.ledger
             .transfer(w.tick, acct, biz_acct, price, TxReason::MealPurchase)
             .expect("checked");

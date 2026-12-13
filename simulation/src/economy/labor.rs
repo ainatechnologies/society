@@ -125,6 +125,7 @@ pub fn hire(w: &mut World, c: CitizenId, b: BusinessId) {
         role: Role::Staff,
         since: tick,
         hours_this_week: 0,
+        last_worked_tick: None,
     });
     cit.unemployed_since = None;
     cit.seeks_work = true;
@@ -715,6 +716,7 @@ pub fn found_business(
         role: Role::Owner,
         since: w.tick,
         hours_this_week: 0,
+        last_worked_tick: None,
     });
     cit.unemployed_since = None;
     cit.seeks_work = true;

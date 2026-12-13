@@ -23,7 +23,7 @@ use crate::world::social::Tie;
 use crate::world::World;
 use rand::Rng;
 
-const MAX_WEEKLY_HOURS: u32 = 54;
+pub(crate) const MAX_WEEKLY_HOURS: u32 = 54;
 
 fn update_needs(w: &mut World) {
     let day = w.tick.day_index();
@@ -106,21 +106,13 @@ fn available_worker(citizen: &Citizen) -> Option<BusinessId> {
         .then_some(employment.business)
 }
 
-/// Phase 1: who is at work this hour. Returns true if the citizen is working.
-fn try_work(w: &mut World, c: CitizenId) -> bool {
-    let cit = w.citizen(c);
-    let Some(b) = available_worker(cit) else {
-        return false;
-    };
-    if !w.businesses[b.idx()].is_open_at(w.tick) {
-        return false;
-    }
+pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
     let kind = w.businesses[b.idx()].kind;
-    if cit.needs.hunger > 0.7 {
-        eat_at_home(w, c);
-    }
+    let tick = w.tick;
     let cit = &mut w.citizens[c.idx()];
-    cit.employment.as_mut().unwrap().hours_this_week += 1;
+    let emp = cit.employment.as_mut().unwrap();
+    emp.hours_this_week += 1;
+    emp.last_worked_tick = Some(tick);
     cit.skills.add(kind.key_skill(), 0.01);
     cit.activity = Activity::Working;
     cit.location = Location::Business(b);
@@ -128,6 +120,29 @@ fn try_work(w: &mut World, c: CitizenId) -> bool {
     if matches!(kind, BusinessKind::Farm | BusinessKind::Workshop) {
         market::produce(w, b, c);
     }
+}
+
+/// Phase 1: who is at work this hour. Returns true if the citizen is working.
+fn try_work(w: &mut World, c: CitizenId) -> bool {
+    if let Some(b) = w.citizen(c).employment.as_ref().and_then(|emp| {
+        (emp.last_worked_tick == Some(w.tick)
+            && w.businesses[emp.business.idx()].is_open_at(w.tick))
+        .then_some(emp.business)
+    }) {
+        w.businesses[b.idx()].stats.on_shift += 1;
+        return true;
+    }
+    let cit = w.citizen(c);
+    let Some(b) = available_worker(cit) else {
+        return false;
+    };
+    if !w.businesses[b.idx()].is_open_at(w.tick) {
+        return false;
+    }
+    if cit.needs.hunger > 0.7 {
+        eat_at_home(w, c);
+    }
+    perform_work_hour(w, c, b);
     true
 }
 
@@ -301,6 +316,14 @@ pub fn hourly(w: &mut World) {
             AutonomyMode::None => false,
         };
         if matches!(mode, AutonomyMode::None) {
+            if let Some(emp) = &w.citizens[c.idx()].employment {
+                let b = emp.business;
+                if emp.last_worked_tick == Some(w.tick) && w.businesses[b.idx()].is_open_at(w.tick)
+                {
+                    w.businesses[b.idx()].stats.on_shift += 1;
+                    working[c.idx()] = true;
+                }
+            }
             continue;
         }
         let phase = routine(w, c, may_work);

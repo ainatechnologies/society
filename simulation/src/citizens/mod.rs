@@ -144,6 +144,8 @@ pub struct Employment {
     pub role: Role,
     pub since: Tick,
     pub hours_this_week: u32,
+    #[serde(default)]
+    pub last_worked_tick: Option<Tick>,
 }
 
 /// What a human player has authorised their character to do while they are offline

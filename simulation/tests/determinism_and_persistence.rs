@@ -28,39 +28,76 @@ fn restore_continues_identically() {
 }
 
 #[test]
-fn new_saves_use_v2_and_preserve_daily_life() {
+fn new_saves_use_v3_and_preserve_daily_life_and_last_worked() {
     let mut w = common::world(3, 100);
     w.citizens[0].stats.life.training_hours = 7;
+    let employed = w
+        .citizens
+        .iter()
+        .find(|c| c.employment.is_some())
+        .unwrap()
+        .id;
+    w.citizens[employed.idx()]
+        .employment
+        .as_mut()
+        .unwrap()
+        .last_worked_tick = Some(society_sim::time::Tick(12));
     let serialized = save_string(&w).unwrap();
     let envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(envelope.format_version, 2);
+    assert_eq!(envelope.format_version, 3);
+    let restored = load_str(&serialized).unwrap();
+    assert_eq!(restored.citizens[0].stats.life.training_hours, 7);
     assert_eq!(
-        load_str(&serialized).unwrap().citizens[0]
-            .stats
-            .life
-            .training_hours,
-        7
+        restored.citizens[employed.idx()]
+            .employment
+            .as_ref()
+            .unwrap()
+            .last_worked_tick,
+        Some(society_sim::time::Tick(12))
     );
 }
 
 #[test]
-fn v1_saves_without_daily_life_load_and_upgrade_on_write() {
+fn v1_and_v2_saves_load_and_upgrade_to_v3_on_write() {
     let w = common::world(3, 100);
     let serialized = save_string(&w).unwrap();
-    let mut envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
-    envelope.format_version = 1;
-    for citizen in envelope.world["citizens"].as_array_mut().unwrap() {
+
+    // v1 save: missing stats.life and employment.last_worked_tick
+    let mut v1: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+    v1.format_version = 1;
+    for citizen in v1.world["citizens"].as_array_mut().unwrap() {
         citizen["stats"].as_object_mut().unwrap().remove("life");
+        if let Some(emp) = citizen["employment"].as_object_mut() {
+            emp.remove("last_worked_tick");
+        }
     }
-    envelope.state_hash = format!(
+    v1.state_hash = format!(
         "{:016x}",
-        persistence::fnv1a64(&serde_json::to_vec(&envelope.world).unwrap())
+        persistence::fnv1a64(&serde_json::to_vec(&v1.world).unwrap())
     );
-    let restored = load_str(&serde_json::to_string(&envelope).unwrap()).unwrap();
-    assert_eq!(state_hash(&restored), state_hash(&w));
-    let upgraded: persistence::SaveEnvelope =
-        serde_json::from_str(&save_string(&restored).unwrap()).unwrap();
-    assert_eq!(upgraded.format_version, 2);
+    let restored_v1 = load_str(&serde_json::to_string(&v1).unwrap()).unwrap();
+    assert_eq!(state_hash(&restored_v1), state_hash(&w));
+    let upgraded_v1: persistence::SaveEnvelope =
+        serde_json::from_str(&save_string(&restored_v1).unwrap()).unwrap();
+    assert_eq!(upgraded_v1.format_version, 3);
+
+    // v2 save: has stats.life, missing employment.last_worked_tick
+    let mut v2: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+    v2.format_version = 2;
+    for citizen in v2.world["citizens"].as_array_mut().unwrap() {
+        if let Some(emp) = citizen["employment"].as_object_mut() {
+            emp.remove("last_worked_tick");
+        }
+    }
+    v2.state_hash = format!(
+        "{:016x}",
+        persistence::fnv1a64(&serde_json::to_vec(&v2.world).unwrap())
+    );
+    let restored_v2 = load_str(&serde_json::to_string(&v2).unwrap()).unwrap();
+    assert_eq!(state_hash(&restored_v2), state_hash(&w));
+    let upgraded_v2: persistence::SaveEnvelope =
+        serde_json::from_str(&save_string(&restored_v2).unwrap()).unwrap();
+    assert_eq!(upgraded_v2.format_version, 3);
 }
 
 #[test]

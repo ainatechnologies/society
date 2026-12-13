@@ -1,8 +1,8 @@
 mod common;
-use society_sim::citizens::{Activity, Ambition, Sex};
+use society_sim::citizens::{Activity, Ambition, Location, Sex};
 use society_sim::commands::{apply, Command, CommandError, Issuer, Outcome};
-use society_sim::economy::labor;
-use society_sim::ids::CitizenId;
+use society_sim::economy::{labor, BusinessKind};
+use society_sim::ids::{BusinessId, CitizenId, HouseholdId};
 use society_sim::persistence::state_hash;
 use society_sim::{invariants, World};
 
@@ -244,4 +244,278 @@ fn online_players_are_not_moved_offline_ones_follow_delegation() {
     .unwrap();
     w.run_hours(1);
     assert_eq!(w.citizen(me).activity, Activity::Working);
+}
+
+#[test]
+fn online_players_can_move_and_talk() {
+    let mut w = common::world(6, 200);
+    let p1 = create(&mut w, "p1");
+    let p2 = create(&mut w, "p2");
+
+    // Separate households: Talk is rejected until they meet.
+    assert!(matches!(
+        apply(
+            &mut w,
+            &player("p1"),
+            Command::Talk {
+                citizen: p1,
+                target: p2,
+            },
+        ),
+        Err(CommandError::Unavailable(_))
+    ));
+
+    // Invalid targets and unauthorized callers are rejected without changing state.
+    let before = state_hash(&w);
+    assert_eq!(
+        apply(
+            &mut w,
+            &player("p2"),
+            Command::Move {
+                citizen: p1,
+                location: Location::Square,
+            },
+        ),
+        Err(CommandError::NotAuthorized)
+    );
+    assert!(matches!(
+        apply(
+            &mut w,
+            &player("p1"),
+            Command::Move {
+                citizen: p1,
+                location: Location::Home(HouseholdId(999_999)),
+            },
+        ),
+        Err(CommandError::InvalidArgument(_))
+    ));
+    assert_eq!(
+        apply(
+            &mut w,
+            &player("p1"),
+            Command::Move {
+                citizen: p1,
+                location: Location::Business(BusinessId(999_999)),
+            },
+        ),
+        Err(CommandError::UnknownBusiness(BusinessId(999_999)))
+    );
+    assert_eq!(state_hash(&w), before);
+
+    // Put p2 to sleep to verify Move also wakes a sleeping citizen.
+    w.citizens[p2.idx()].activity = Activity::Sleeping;
+    apply(
+        &mut w,
+        &player("p1"),
+        Command::Move {
+            citizen: p1,
+            location: Location::Square,
+        },
+    )
+    .unwrap();
+    apply(
+        &mut w,
+        &player("p2"),
+        Command::Move {
+            citizen: p2,
+            location: Location::Square,
+        },
+    )
+    .unwrap();
+    assert_eq!(w.citizen(p1).location, Location::Square);
+    assert_eq!(w.citizen(p2).location, Location::Square);
+    assert_eq!(w.citizen(p2).activity, Activity::Leisure);
+
+    assert!(matches!(
+        apply(
+            &mut w,
+            &player("p1"),
+            Command::Talk {
+                citizen: p1,
+                target: p2,
+            },
+        ),
+        Ok(Outcome::Talked { .. })
+    ));
+
+    let biz = w.businesses.iter().find(|b| b.is_operating()).unwrap().id;
+    apply(
+        &mut w,
+        &player("p1"),
+        Command::Move {
+            citizen: p1,
+            location: Location::Business(biz),
+        },
+    )
+    .unwrap();
+    assert_eq!(w.citizen(p1).location, Location::Business(biz));
+    assert!(invariants::check(&w).is_empty());
+}
+
+#[test]
+fn online_player_can_work_shift_and_earn_wages() {
+    let mut w = common::world(7, 300);
+    let me = create(&mut w, "p1");
+
+    // Unemployed citizen cannot work a shift.
+    assert_eq!(
+        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
+        Err(CommandError::NotEmployed)
+    );
+
+    let biz = w
+        .businesses
+        .iter()
+        .find(|b| b.owner.is_some() && b.kind == BusinessKind::Farm)
+        .unwrap()
+        .id;
+    w.businesses[biz.idx()].openings = 1;
+    labor::hire(&mut w, me, biz);
+
+    // At 00:00 the farm (06:00..14:00) is closed.
+    let before_closed = state_hash(&w);
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+    assert_eq!(state_hash(&w), before_closed);
+
+    // Advance to Monday 08:00 (farm open).
+    w.run_hours(8);
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        0
+    );
+
+    apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
+    let emp = w.citizen(me).employment.as_ref().unwrap();
+    assert_eq!(emp.hours_this_week, 1);
+    assert_eq!(emp.last_worked_tick, Some(w.tick));
+    assert_eq!(w.citizen(me).activity, Activity::Working);
+    assert_eq!(w.citizen(me).location, Location::Business(biz));
+
+    // Cannot work twice in the same tick.
+    let after_first = state_hash(&w);
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+    assert_eq!(state_hash(&w), after_first);
+
+    // Going offline before the current hour ticks must not double-log the same hour.
+    apply(
+        &mut w,
+        &player("p1"),
+        Command::SetPresence {
+            citizen: me,
+            online: false,
+        },
+    )
+    .unwrap();
+    w.run_hours(1);
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        1
+    );
+
+    // Back online for the next hour: can log another shift.
+    apply(
+        &mut w,
+        &player("p1"),
+        Command::SetPresence {
+            citizen: me,
+            online: true,
+        },
+    )
+    .unwrap();
+    apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        2
+    );
+
+    // Exhaustion blocks work.
+    w.run_hours(1);
+    w.citizens[me.idx()].needs.energy = 0.96;
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+
+    // Weekly payroll pays the connected player for the hours worked.
+    w.citizens[me.idx()].needs.energy = 0.2;
+    let wages_before = w.citizen(me).stats.wages_earned;
+    w.run_days(7);
+    assert!(
+        w.citizen(me).stats.wages_earned > wages_before,
+        "online player should receive weekly wages for worked shifts"
+    );
+    assert!(invariants::check(&w).is_empty());
+}
+
+#[test]
+fn rejected_purchases_leave_demand_counters_unchanged() {
+    let mut w = common::world(8, 300);
+    let me = create(&mut w, "p1");
+    let hh = w.citizen(me).household;
+
+    // Advance to Monday 10:00 so both Grocers (8..20) and Cafes (10..23) are open.
+    w.run_hours(10);
+    w.households[hh.idx()].food = 0;
+
+    // Give every operating grocer and cafe stock and 1 staff on shift, but saturate their counters.
+    let tick = w.tick.0;
+    for b in &mut w.businesses {
+        if b.is_operating() && matches!(b.kind, BusinessKind::Grocer | BusinessKind::Cafe) {
+            b.inventory = 50;
+            b.stats.on_shift = 1;
+            b.stats.served_hour = tick;
+            b.stats.served_this_hour = b.kind.service_per_staff_hour();
+        }
+    }
+
+    let before = state_hash(&w);
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::BuyGroceries { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+    assert_eq!(
+        state_hash(&w),
+        before,
+        "rejected BuyGroceries must not mutate demand counters or grocery_trips"
+    );
+
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::EatMeal { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+    assert_eq!(
+        state_hash(&w),
+        before,
+        "rejected EatMeal must not mutate cafe demand counters"
+    );
+
+    // When a second grocer has capacity, the purchase succeeds and the busy cheaper grocer records a turn-away.
+    let grocers: Vec<BusinessId> = w
+        .businesses
+        .iter()
+        .filter(|b| b.is_operating() && b.kind == BusinessKind::Grocer)
+        .map(|b| b.id)
+        .collect();
+    if grocers.len() >= 2 {
+        let busy = grocers[0];
+        let free = grocers[1];
+        w.businesses[busy.idx()].price = 100;
+        w.businesses[free.idx()].price = 500;
+        w.businesses[free.idx()].stats.served_this_hour = 0;
+        let busy_turned_before = w.businesses[busy.idx()].stats.turned_away_week;
+
+        let outcome = apply(&mut w, &player("p1"), Command::BuyGroceries { citizen: me }).unwrap();
+        assert!(matches!(outcome, Outcome::BoughtFood { units } if units > 0));
+        assert_eq!(
+            w.businesses[busy.idx()].stats.turned_away_week,
+            busy_turned_before + 1
+        );
+    }
+    assert!(invariants::check(&w).is_empty());
 }
