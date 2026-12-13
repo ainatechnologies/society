@@ -12,6 +12,7 @@ use crate::ids::{CitizenId, EventId, HouseholdId};
 use crate::institutions::Municipality;
 use crate::metrics::MetricsLog;
 use crate::narratives::events::{EventKind, EventLog, Visibility, WorldEvent};
+use crate::narratives::first_day::{self, FirstDay};
 use crate::narratives::memory::{self, KnowledgeSource, Memory};
 use crate::time::Tick;
 use crate::world::social::SocialGraph;
@@ -19,6 +20,7 @@ use crate::Money;
 pub use household::Household;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Daily market counters (reset each day after metrics are sampled).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -61,6 +63,8 @@ pub struct World {
     pub metrics: MetricsLog,
     pub founded_this_month: u32,
     pub shocks_applied: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) first_days: BTreeMap<CitizenId, FirstDay>,
 }
 
 impl World {
@@ -144,6 +148,7 @@ impl World {
             self.end_of_day();
         }
         self.tick = Tick(t.0 + 1);
+        first_day::advance(self);
     }
 
     pub fn run_hours(&mut self, hours: u64) {
