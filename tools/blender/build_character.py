@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Quaternion, Vector, noise
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import barycentric_transform
 from mathutils.kdtree import KDTree
@@ -19,6 +19,8 @@ from mathutils.kdtree import KDTree
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "characters"
 ARCHIVE = ROOT / "source" / "makehuman-cc0.zip"
 TAU = math.tau
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from character_textures import bake_skin, groom_maps, weave_map
 
 
 def obj_data(data):
@@ -186,34 +188,92 @@ def point_gauss(x, center, width):
     return math.exp(-((x - center) / width) ** 2)
 
 
-def skin_paint(body, points, remap, skin, eyes, tone):
+def refine_anatomy(points, groups):
+    eye_ids = sorted({i for side in ("l", "r") for face in groups[f"helper-{side}-eye"] for i, _ in face})
+    eye = sum((points[i] for i in eye_ids if points[i].x > 0), Vector())
+    eye /= sum(points[i].x > 0 for i in eye_ids)
+    helper_eyes = set(eye_ids)
+    for i, p in enumerate(points):
+        sign = 1 if p.x >= 0 else -1
+        x, h, front = abs(p.x), p.y, p.z
+        orbit = 1 if i in helper_eyes else (
+            point_gauss(x, eye.x, .31) * point_gauss(h, eye.y, .30) * point_gauss(front, eye.z, .60)
+        )
+        ear = point_gauss(h, 7.12, .57) * point_gauss(front, .23, .57) * max(0, min(1, (x - .74) / .31))
+        jaw = point_gauss(h, 6.58, .35) * point_gauss(front, .88, .72)
+        nose = point_gauss(x, .14, .18) * point_gauss(h, 7.13, .17) * point_gauss(front, 1.23, .44)
+        p.x += sign * (orbit * (.031 - .055 * (x - eye.x)) + .075 * jaw * x - .045 * ear)
+        p.y += orbit * -.085 * (h - eye.y) + .045 * ear - .021 * nose
+        p.z += -.042 * orbit + .095 * nose + .036 * jaw + sign * .014 * point_gauss(h, 7.02, .48) * point_gauss(front, 1.12, .37)
+        if h > 6.2:
+            neck_blend = min(1, (h - 6.2) / .6)
+            p.x *= 1 - .040 * neck_blend
+            p.y -= .10 * (h - 6.2)
+            p.z = .42 + (p.z - .42) * (1 - .026 * neck_blend)
+
+
+def skin_surface(skin, maps):
+    nodes = skin.node_tree.nodes
+    links = skin.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value = .57
+    shader.inputs["Specular IOR Level"].default_value = .31
+    shader.inputs["Subsurface Radius"].default_value = (1, .42, .24)
+    shader.inputs["Subsurface Scale"].default_value = .006
+    tex = {}
+    for role, image in maps.items():
+        node = nodes.new("ShaderNodeTexImage")
+        node.label = role.title()
+        node.image = image
+        tex[role] = node.outputs["Color"]
+    links.new(tex["albedo"], shader.inputs["Base Color"])
+    links.new(tex["roughness"], shader.inputs["Roughness"])
+    normal = nodes.new("ShaderNodeNormalMap")
+    normal.inputs["Strength"].default_value = .83
+    links.new(tex["normal"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], shader.inputs["Normal"])
+    scatter = nodes.new("ShaderNodeMath")
+    scatter.operation = "MULTIPLY"
+    scatter.inputs[1].default_value = .29
+    links.new(tex["sss"], scatter.inputs[0])
+    links.new(scatter.outputs[0], shader.inputs["Subsurface Weight"])
+
+
+def skin_paint(body, points, remap, eyes, tone):
     layer = body.data.color_attributes.new(name="Complexion", type="BYTE_COLOR", domain="POINT")
-    shader = skin.node_tree.nodes.get("Principled BSDF")
-    vcol = skin.node_tree.nodes.new("ShaderNodeVertexColor")
-    vcol.layer_name = layer.name
-    skin.node_tree.links.new(vcol.outputs["Color"], shader.inputs["Base Color"])
-    shader.inputs["Subsurface Weight"].default_value = .11
-    shader.inputs["Subsurface Radius"].default_value = (1, .46, .26)
-    shader.inputs["Subsurface Scale"].default_value = .013
+    surface = body.data.color_attributes.new(name="SkinResponse", type="FLOAT_COLOR", domain="POINT")
+    body.data.color_attributes.active_color = layer
     for i, j in remap.items():
-        x, h, front = points[i]
-        x = abs(x)
+        lateral, h, front = points[i]
+        x = abs(lateral)
         color = Vector((.244, .107, .061))
+        dryness = .77
+        freckles = 0
+        beard = 0
         if h > 6.4:
             face = min(1, max(0, (front - .53) * 2.6))
             cheek = point_gauss(x, .5, .255) * point_gauss(h, eyes.y - .35, .25) * face
+            cheek *= .9 + .1 * math.sin(lateral * 7 + .3)
             eye = point_gauss(x, eyes.x + .03, .24) * point_gauss(h, eyes.y - .14, .16) * face
-            beard = point_gauss(h, 6.83, .24) * min(1, max(0, (front - .48))) * .68
+            beard = min(1, max(0, (front - .4) * 2.0))
+            beard *= min(1, .84 * point_gauss(h, 6.73, .20) + .45 * point_gauss(h, 7.00, .069) *
+                         point_gauss(x, .15, .20))
             shape = 6.865 + .023 * point_gauss(x, .095, .06) - .06 * (x / .38) ** 2
             lip = point_gauss(x, .0, .29) * point_gauss(h, shape, .095) * min(1, max(0, (front - 1.30) * 9))
             nose = point_gauss(x, .13, .14) * point_gauss(h, eyes.y - .39, .18) * face
             ear = point_gauss(x, .81, .16) * point_gauss(h, eyes.y - .18, .25)
-            color += Vector((.048, -.013, -.009)) * (cheek + nose + ear)
-            color = color.lerp(Vector((.130, .055, .041)), .43 * eye)
-            color = color.lerp(Vector((.108, .054, .037)), .43 * beard)
+            color += Vector((.062, -.013, -.011)) * (cheek + nose + ear)
+            color = color.lerp(Vector((.116, .052, .043)), .56 * eye)
+            color = color.lerp(Vector((.111, .067, .047)), .39 * beard)
             color = color.lerp(Vector((.228, .060, .053)), .72 * lip)
-        noise = .004 * math.sin(37 * x + 19 * h) * math.cos(24 * front - 12 * h)
-        layer.data[j].color = (*(max(0, c + noise) * tone for c in color), 1)
+            t_zone = (point_gauss(x, 0, .24) * point_gauss(h, eyes.y - .27, .47) +
+                      .56 * point_gauss(x, 0, .42) * point_gauss(h, eyes.y + .49, .24)) * face
+            dryness = min(1, .82 + .15 * beard - .57 * t_zone - .18 * lip)
+            freckles = min(1, 1.65 * cheek + .75 * nose)
+        mottling = noise.noise(Vector((lateral * 8, h * 10, front * 8)))
+        color += Vector((.017, .009, .005)) * mottling
+        layer.data[j].color = (*(max(0, c) * tone for c in color), 1)
+        surface.data[j].color = (dryness, freckles, beard, 1)
 
 
 def blend_shapes(archive, body, remap):
@@ -362,15 +422,30 @@ def torso_ring(row, count=64):
         yield Vector((x, h, mid + (depth + wave) * c))
 
 
+def drape_rows(rows, steps):
+    return [tuple(x + (y - x) * k / steps for x, y in zip(a, b))
+            for a, b in zip(rows, rows[1:]) for k in range(steps)] + [rows[-1]]
+
+
 def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
     swatch = Vector((.027, .115, .105) if palette == "mineral-teal" else (.142, .055, .034))
-    cotton = material(f"Kurta · {palette} cotton", swatch, .82, scale=620)
-    trim = material("Kurta · bias binding", swatch * .58, .77, scale=650)
+    cotton = material(f"Kurta · {palette} cotton", swatch, .82)
+    trim = material("Kurta · bias binding", swatch * .72, .77)
     thread = material("Kurta · pale topstitch", swatch * 1.8 + Vector((.06, .04, .03)), .86)
     placket = material("Kurta · panel facing", swatch * 1.23, .81, scale=630)
     buttons = material("Kurta · natural horn", (.092, .058, .033), .4)
-    pants = material("Trousers · warm undyed twill", (.32, .248, .157), .84, scale=590)
-    pants_trim = material("Trousers · folded cuff", (.255, .194, .121), .85, scale=590)
+    pants = material("Trousers · warm undyed twill", (.32, .248, .157), .84)
+    pants_trim = material("Trousers · folded cuff", (.255, .194, .121), .85)
+    for mats, twill in (((cotton, trim), False), ((pants, pants_trim), True)):
+        image = weave_map(twill)
+        for mat in mats:
+            nodes, links = mat.node_tree.nodes, mat.node_tree.links
+            tex = nodes.new("ShaderNodeTexImage")
+            tex.image = image
+            normal = nodes.new("ShaderNodeNormalMap")
+            normal.inputs["Strength"].default_value = .25
+            links.new(tex.outputs["Color"], normal.inputs["Color"])
+            links.new(normal.outputs["Normal"], nodes.get("Principled BSDF").inputs["Normal"])
     rows = [
         (-2.62, 1.99, -.87, 1.30, .105), (-2.57, 2.00, -.88, 1.32, .108),
         (-2.35, 2.02, -.86, 1.34, .1), (-1.83, 2.00, -.84, 1.36, .10),
@@ -378,11 +453,12 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         (.02, 1.99, -1.12, 1.39, .07), (.68, 1.84, -1.11, 1.45, .06),
         (1.36, 1.71, -.96, 1.49, .073), (2.04, 1.60, -.88, 1.53, .076),
         (2.72, 1.60, -.91, 1.54, .064), (3.35, 1.72, -.96, 1.57, .055),
-        (3.92, 1.86, -1.03, 1.62, .054), (4.47, 1.99, -1.12, 1.61, .048),
-        (4.94, 2.05, -1.10, 1.43, .040), (5.33, 2.10, -1.02, 1.25, .031),
-        (5.62, 1.97, -.88, 1.04, .025), (5.86, 1.55, -.76, .94, .017),
+        (3.92, 1.78, -.98, 1.54, .059), (4.47, 1.85, -1.06, 1.54, .048),
+        (4.94, 1.87, -1.02, 1.41, .036), (5.33, 1.85, -.94, 1.24, .025),
+        (5.57, 1.69, -.82, 1.08, .023), (5.84, 1.42, -.72, .96, .017),
         (6.01, 1.22, -.63, .91, .012), (6.12, 1.01, -.53, .89, .009),
     ]
+    rows = drape_rows(rows, 3)
 
     def shirt_weights(p):
         x, h, _ = p
@@ -409,10 +485,18 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
                        .28 * math.cos(9 * t - .9 * h) + .24 * math.sin(13 * t + .8 * h))
         return Vector((x, h, (f + b) / 2 + ((f - b) / 2 + wave) * math.cos(t) + delta))
 
-    kurta = loft("Kurta_Body", [list(torso_ring(r)) for r in rows], [cotton, trim], dest, rig,
+    bodice = [list(torso_ring(r)) for r in rows]
+    for ring, (h, width, *_) in zip(bodice, rows):
+        for i, p in enumerate(ring):
+            a = i * TAU / len(ring)
+            fall = point_gauss(h, -2.60, 1.50)
+            p.z += fall * (.087 * math.sin(7 * a + .34 * h) + .066 * math.cos(4 * a - .48 * h)) * math.cos(a)
+            p.y += fall * (.055 * math.sin(3 * a + .63) + .042 * math.cos(7 * a))
+            p.y -= .13 * (abs(p.x) / width) ** 3 * point_gauss(h, 5.52, .60)
+    kurta = loft("Kurta_Body", bodice, [cotton, trim], dest, rig,
                  shirt_weights, material_rows={0: 1, len(rows) - 2: 1})
     subd(kurta)
-    collar = [(6.10, 1.015, -.540, .903, .006), (6.13, 1.012, -.539, .896, .006),
+    collar = [(6.08, 1.061, -.552, .887, .006), (6.13, 1.012, -.539, .896, .006),
               (6.33, .754, -.422, .910, .004), (6.35, .745, -.413, .897, .004)]
     ring_set = []
     for j, row in enumerate(collar):
@@ -427,8 +511,8 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         arm = [Vector((sign * v.x, v.y, v.z)) for v in sleeve_axis]
         sleeve = []
         angles = 48
-        for j in range(25):
-            t = j / 24
+        for j in range(49):
+            t = j / 48
             if t < .54:
                 center = arm[0].lerp(arm[1], t / .54)
                 tangent = (arm[1] - arm[0]).normalized()
@@ -443,19 +527,21 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
                 a = i * TAU / angles
                 ray = across * math.cos(a) + fore * math.sin(a)
                 hit, _, _, dist = bvh.ray_cast(center, ray, 1.1)
-                base = .67 - .30 * t
+                base = .54 - .23 * t
                 if hit is not None:
-                    base = max(base, min(.73 + .06 * (1 - t), dist))
-                seam = .095 + .04 * math.sin(5 * a + 10 * t) ** 4
-                crease = (.050 * point_gauss(t, .87, .19) + .022 * point_gauss(t, .53, .14))
-                crease *= math.sin(55 * t + 2 * a)
+                    base = max(base, min(.59 + .08 * (1 - t), dist))
+                seam = .046 + .026 * math.sin(5 * a + 10 * t) ** 4
+                bend = .53 + .065 * math.sin(a + .4 * sign)
+                crease = .095 * point_gauss(t, bend, .138) * math.sin(66 * (t - bend) + .65 * math.cos(a))
+                crease *= .53 + .47 * math.cos(a - .55) ** 2
+                crease += .048 * point_gauss(t, .90, .16) * math.sin(78 * t + 3 * a)
                 fit = min(1.0, .51 + 3.5 * t)
                 ring.append(center + ray * (base + seam + crease) * fit)
             sleeve.append(ring if sign > 0 else ring[::-1])
         ob = loft(f"Kurta_Sleeve_{side}", sleeve, [cotton, trim], dest, rig, transfer,
-                  material_rows={22: 1, 23: 1})
+                  material_rows={j: 1 for j in range(44, 48)})
         subd(ob)
-        contour = sleeve[22] + [sleeve[22][0]]
+        contour = sleeve[44] + [sleeve[44][0]]
         detail_tubes(f"Kurta_CuffTopstitch_{side}", [contour], [.008], [thread], dest, rig, transfer)
 
         def leg_weights(p):
@@ -475,10 +561,20 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
             (-2.83, 1.34, .62, -.51, .92, .043), (-2.52, 1.28, .50, -.42, .85, .04),
             (-1.93, 1.20, .45, -.40, .80, .027),
         ]
-        rings = [[v + Vector((sign * cx, 0, 0)) for v in torso_ring((h, w, b, f, fold), 48)]
-                 for h, cx, w, b, f, fold in leg_rows]
+        rings = []
+        for h, cx, w, b, f, fold in drape_rows(leg_rows, 4):
+            ring = []
+            for i, v in enumerate(torso_ring((h, w, b, f, fold), 48)):
+                a = i * TAU / 48
+                knee = h + 4.55 + .12 * sign + .31 * math.sin(a + .35 * sign)
+                ankle = h + 7.24 + .19 * math.cos(2 * a + sign)
+                gather = .076 * point_gauss(knee, 0, .82) * math.sin(knee * 10 + .62 * math.sin(2 * a))
+                gather *= .64 + .36 * math.cos(a + .6 * sign)
+                gather += .078 * point_gauss(ankle, 0, .48) * math.sin(ankle * 20)
+                ring.append(v + Vector((sign * cx + gather * math.sin(a), 0, gather * math.cos(a))))
+            rings.append(ring)
         ob = loft(f"Trousers_{side}", rings, [pants, pants_trim], dest, rig, leg_weights,
-                  material_rows={0: 1, 1: 1})
+                  material_rows={j: 1 for j in range(8)})
         subd(ob)
 
     # The overlap panel and chest pocket follow the sewn bodice rather than the body.
@@ -580,58 +676,84 @@ def brow_morphs(body, brows):
         variable.targets[0].data_path = source.path_from_id("value")
 
 
-def hair_and_brows(bvh, eyes, rig, dest, crop):
+def hair_and_brows(bvh, eyes, rig, dest, crop, tone):
     rng = random.Random(37)
     shades = [material(f"Hair · pigment {i:02}", (v, v * .71, v * .53), .55)
               for i, v in enumerate((.012, .016, .021, .027, .036))]
     for mat in shades:
         mat.node_tree.nodes.get("Principled BSDF").inputs["Specular IOR Level"].default_value = .29
-    cap_mat = material("Hair · close-cropped roots", (.018, .011, .008), .76, scale=800)
+    fibers, scalp = groom_maps(tone)
+    cap_mat = material("Hair · scalp and root fade", (.018, .011, .008), .76, texture=scalp)
+    card_mat = material("Hair · alpha strand cards", (.021, .014, .010), .64, texture=fibers)
+    for mat in (cap_mat, card_mat):
+        tree = mat.node_tree
+        image = next(node for node in tree.nodes if node.type == "TEX_IMAGE")
+        shader = tree.nodes.get("Principled BSDF")
+        shader.inputs["Specular IOR Level"].default_value = .22
+        tree.links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
+        mat.surface_render_method = "DITHERED"
     center = Vector((0, eyes.y + .13, .44))
 
     def hair_surface(a, t):
         front = math.cos(a)
         # Temple recession, low nape, and a slightly off-center part.
         rim = 1.27 - .53 * max(0, front) ** 2 + .59 * max(0, -front) ** .6
-        rim += .13 * math.sin(a) ** 2 - .027 * math.sin(3 * a + .4)
+        rim += .105 * math.sin(a) ** 2 - .023 * math.sin(3 * a + .4)
+        rim += .017 * math.sin(11 * a + .4) + .008 * math.sin(31 * a)
         theta = rim * t
         direction = Vector((math.sin(a) * math.sin(theta), math.cos(theta), front * math.sin(theta)))
         surface, _, _, _ = bvh.ray_cast(center + direction * 2.5, -direction, 2.5)
         if surface is None:
             surface = center + direction * .85
-        volume = .026 + .13 * (1 - t ** 1.5)
-        volume += .14 * max(0, math.cos(a - .50)) ** 4 * math.sin(t * math.pi) ** 4
+        volume = .008 + .070 * max(0, 1 - t ** 1.5)
+        volume += .091 * max(0, math.cos(a - .50)) ** 4 * math.sin(t * math.pi) ** 4
         volume *= 1 + .21 * math.sin(4 * a + .7)
         return surface + direction * volume * (.48 if crop == "short" else 1), direction
 
     rings = [[hair_surface(i * TAU / 96, t)[0] for i in range(96)]
-             for t in [1 - i * .99 / 24 for i in range(25)]]
+             for t in [1.01 * (1 - i / 24) + .001 for i in range(25)]]
     head_weights = lambda _: {"head": 1.0}
-    loft("Hair_SweptCrop_Base", rings, [cap_mat], dest, rig, head_weights, caps=True)
-    lines, radii = [], []
-    for _ in range(1320):
-        a, t = rng.uniform(0, TAU), rng.uniform(.08, 1)
-        sweep = (.21 if crop == "short" else .33) + rng.uniform(-.085, .085)
-        length = rng.uniform(.12, .28) * (1 - .53 * t)
-        row = []
-        for j in range(6):
-            s = j / 5
-            phi = a + sweep * math.sin(s * math.pi / 2)
-            throat = min(1.013, t + s * length)
-            p, normal = hair_surface(phi, throat)
-            lift = (.018 + .051 * (1 - t)) * math.sin(s * math.pi) + rng.uniform(.003, .014)
-            row.append(p + normal * lift)
-        lines.append(row)
-        radii.append(rng.uniform(.004, .012))
-    detail_tubes("Hair_SweptCrop_Groom", lines, radii, shades, dest, rig, head_weights, seed=14)
+    loft("Hair_SweptCrop_Base", rings, [cap_mat], dest, rig, head_weights)
+    verts, faces, uv = [], [], []
+    for layer, count in enumerate((40, 56, 76, 96, 118, 142)):
+        for i in range(count):
+            a = ((i + rng.uniform(-.28, .28)) / count) * TAU
+            t = .14 + .157 * layer + rng.uniform(-.042, .042)
+            length = rng.uniform(.16, .28) * (.71 if crop == "short" else 1)
+            sweep = (.29 if crop == "short" else .53) * rng.uniform(.73, 1.2)
+            sweep *= .58 + .42 * math.cos(a - .52) ** 2
+            width = rng.uniform(.096, .155)
+            crown = rng.uniform(.027, .063) * (1.21 - .49 * t)
+            reach = .975 + rng.uniform(0, .016) + .079 * math.sin(a * 13 + .2) ** 2
+            start = len(verts)
+            sections = 8
+            for j in range(sections):
+                s = j / (sections - 1)
+                phi = a + sweep * s
+                throat = min(reach, t + length * s)
+                p, n = hair_surface(phi, throat)
+                q, _ = hair_surface(phi + .025, throat + .025 * length / sweep)
+                across = (q - p).cross(n).normalized()
+                lift = .005 + crown * math.sin(math.pi * s)
+                for k in range(3):
+                    w = (k - 1) * width * (.76 + .24 * math.sin(s * math.pi) - .44 * s * s)
+                    verts.append(world(p + across * w * .5 + n * (lift + .005 * (1 - abs(k - 1)))))
+            for j in range(sections - 1):
+                for k in range(2):
+                    i0 = start + j * 3 + k
+                    faces.append((i0, i0 + 1, i0 + 4, i0 + 3))
+                    v0, v1 = j / (sections - 1), (j + 1) / (sections - 1)
+                    uv.append(((k / 2, v0), ((k + 1) / 2, v0), ((k + 1) / 2, v1), (k / 2, v1)))
+    bound(mesh("Hair_SweptCrop_Cards", verts, faces, [card_mat], dest, uv), rig, "head")
+
     brows = {}
     for sign, side in ((1, "L"), (-1, "R")):
         lines, radii = [], []
-        for i in range(208):
+        for i in range(168):
             f = rng.uniform(0, 1)
-            x = .128 + .46 * f
-            h = eyes.y + .18 + .11 * math.sin(f * math.pi * .93) - .036 * f
-            h += rng.uniform(-.040, .040) * math.sin(.23 + f * 2.86)
+            x = .138 + .455 * f
+            h = eyes.y + .162 + .101 * math.sin(f * math.pi * .93) - .043 * f
+            h += rng.uniform(-.033, .033) * math.sin(.23 + f * 2.86)
             strand = rng.uniform(.032, .064) * (1 - .49 * f)
             row = []
             for j in range(4):
@@ -639,9 +761,9 @@ def hair_and_brows(bvh, eyes, rig, dest, crop):
                 p, _, _, _ = bvh.ray_cast(Vector((sign * (x + strand * t), h + (.034 - .052 * f) * t, 2.4)),
                                            Vector((0, 0, -1)), 2.0)
                 if p:
-                    row.append(p + Vector((0, 0, .009 + .009 * math.sin(t * math.pi))))
+                    row.append(p + Vector((0, 0, .006 + .006 * math.sin(t * math.pi))))
             lines.append(row)
-            radii.append(rng.uniform(.0023, .0045))
+            radii.append(rng.uniform(.0015, .0030))
         brows[side] = detail_tubes(f"Brows_{side}", lines, radii, shades[:3], dest, rig, head_weights, seed=50)
     return brows
 
@@ -664,9 +786,9 @@ def studio(scene, dest):
         obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
     for name, pos, power, color, size in [
-        ("Key · softbox", (-2.1, -3.1, 3.3), 385, (1, .85, .74), 2.1),
-        ("Fill · bounce", (2.6, -1.9, 2.15), 137, (.68, .82, 1), 2.2),
-        ("Rim · warm", (1.5, 1.7, 2.6), 335, (1, .78, .54), 1.7),
+        ("Key · softbox", (-2.35, -2.7, 3.05), 405, (1, .89, .80), 1.65),
+        ("Fill · bounce", (2.6, -1.9, 2.15), 113, (.74, .86, 1), 2.4),
+        ("Rim · warm", (1.5, 1.7, 2.6), 225, (1, .83, .65), 1.9),
         ("Backdrop wash", (-1.5, 2.2, 1.5), 175, (.57, .74, .81), 2.3),
     ]:
         lamp = bpy.data.lights.new(name, "AREA")
@@ -763,17 +885,19 @@ def main():
         for path, weight in [
             ("macrodetails/asian-male-young", .48), ("macrodetails/caucasian-male-young", .52),
             ("macrodetails/universal-male-young-averagemuscle-averageweight", 1),
-            ("nose/nose-scale-depth-incr", .18), ("chin/chin-width-incr", .18),
+            ("nose/nose-scale-depth-incr", .27), ("chin/chin-width-incr", .24),
         ]:
             for index, delta in target(archive, path):
                 points[index] += weight * delta
+        refine_anatomy(points, groups)
         body_faces = groups["body"]
         ids = sorted({i for row in body_faces for i, _ in row})
         FLOOR = -8.02
         SCALE = options.height_m / (max(points[i].y for i in ids) - FLOOR)
         bvh = BVHTree.FromPolygons(points, [[i for i, _ in row] for row in body_faces])
         rig, weights = make_rig(archive, points, anatomy)
-        skin = material("Skin · warm umber complexion", (.244, .107, .061), .46, scale=990, strength=.20)
+        tone = .66 if options.complexion == "deep" else 1
+        skin = material("Skin · warm umber complexion", tuple(tone * c for c in (.244, .107, .061)), .57)
         fitting, fitting_map = obj_part("Body_Fitting", points, uv, body_faces, skin, authoring)
         def exposed(index):
             x, h, _ = points[index]
@@ -782,9 +906,10 @@ def main():
         body, remap = obj_part("Body", points, uv, visible_faces, skin, anatomy)
         eyes = sum((points[i] for i in sorted({i for f in groups["helper-l-eye"] for i, _ in f})), Vector()) / 72
         for item, mapping in ((body, remap), (fitting, fitting_map)):
-            skin_paint(item, points, mapping, skin, eyes, .66 if options.complexion == "deep" else 1)
+            skin_paint(item, points, mapping, eyes, tone)
             blend_shapes(archive, item, mapping)
             attach(item, rig, [normalize(weights[i]) for i in mapping])
+        skin_surface(skin, bake_skin(fitting))
         subd(body, 2)
         make_eyes(archive, points, rig, anatomy)
         enamel = material("Enamel", (.77, .69, .54), .29)
@@ -797,10 +922,10 @@ def main():
             ob, _ = obj_part(name, points, uv, groups[group], mat, anatomy)
             bound(ob, rig, joint)
             subd(ob)
-        brows = hair_and_brows(bvh, eyes, rig, grooming, options.hair)
+        brows = hair_and_brows(bvh, eyes, rig, grooming, options.hair, tone)
         brow_morphs(body, brows)
         transfer = skin_transfer(points, fitting_map, weights)
-        garment(rig, bvh, transfer, wardrobe, [Vector(v) for v in ((1.41, 5.23, .14),
+        garment(rig, bvh, transfer, wardrobe, [Vector(v) for v in ((1.40, 5.13, .14),
                 (3.37, 3.43, .14), (4.63, 2.28, 1.79))], options.palette)
         shoes(rig, wardrobe)
     rig["asset_id"] = "nahrabad-citizen-01"

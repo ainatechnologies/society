@@ -156,7 +156,7 @@ fn business(w: &World, b: BusinessId) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn authorize(w: &World, issuer: &Issuer, c: CitizenId) -> Result<(), CommandError> {
+pub(crate) fn authorize(w: &World, issuer: &Issuer, c: CitizenId) -> Result<(), CommandError> {
     citizen(w, c)?;
     match (issuer, &w.citizens[c.idx()].controller) {
         (Issuer::System, _) => Ok(()),

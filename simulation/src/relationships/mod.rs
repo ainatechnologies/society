@@ -19,3 +19,5 @@ pub use memory::{
 
 #[cfg(test)]
 mod headless_scenarios;
+#[cfg(test)]
+mod world_scenarios;

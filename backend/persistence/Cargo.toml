@@ -7,7 +7,9 @@ rust-version = "1.75"
 [dependencies]
 fs2 = "0.4"
 rusqlite = { version = "0.31", features = ["bundled"] }
+serde_json.workspace = true
 society-identity = { path = "../identity" }
+society-sim = { path = "../../simulation" }
 thiserror = "2"
 
 [dev-dependencies]

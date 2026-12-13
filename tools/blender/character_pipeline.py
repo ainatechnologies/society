@@ -2,8 +2,12 @@
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+from stat import S_IWGRP, S_IWOTH, S_IWUSR
+from tempfile import TemporaryDirectory
 
 import bpy
 from mathutils import Vector
@@ -11,6 +15,7 @@ from mathutils import Vector
 CAMERAS = ("Front", "ThreeQuarter", "Profile", "Portrait")
 ASSET = "nahrabad-citizen-01"
 REPO = Path(__file__).resolve().parents[2]
+SUBSURFACE_MAP = "Citizen_Skin_Subsurface.png"
 
 
 def render(out, views, percent, samples):
@@ -23,12 +28,73 @@ def render(out, views, percent, samples):
         bpy.ops.render.render(write_still=True)
 
 
+def linked_images(socket):
+    for link in socket.links:
+        node = link.from_node
+        if node.type == "TEX_IMAGE":
+            yield node.image
+        else:
+            for upstream in node.inputs:
+                yield from linked_images(upstream)
+
+
+def subsurface_png():
+    image = bpy.data.images.get(SUBSURFACE_MAP)
+    if image is None:
+        raise ValueError(f"Missing subsurface image: {SUBSURFACE_MAP}")
+    packed = image.packed_file
+    if packed:
+        data = packed.data
+    else:
+        path = Path(bpy.path.abspath(image.filepath, library=image.library))
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Cannot read subsurface image: {path}") from exc
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or tuple(image.size) != (2048, 2048):
+        raise ValueError(f"Expected a 2048 × 2048 PNG for {SUBSURFACE_MAP}")
+    return data
+
+
+def publish_exports(stage, out, files):
+    backups = stage / "previous"
+    existing = set()
+    for relative in files:
+        destination = out / relative
+        destination.parent.mkdir(exist_ok=True)
+        if destination.is_dir():
+            raise IsADirectoryError(destination)
+        if destination.exists() or destination.is_symlink():
+            if not destination.lstat().st_mode & (S_IWUSR | S_IWGRP | S_IWOTH):
+                raise PermissionError(f"Export destination is read-only: {destination}")
+            backup = backups / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(destination, backup, follow_symlinks=False)
+            existing.add(relative)
+    installed = []
+    try:
+        for relative in files:
+            (stage / relative).replace(out / relative)
+            installed.append(relative)
+    except OSError as exc:
+        for relative in reversed(installed):
+            try:
+                if relative in existing:
+                    (backups / relative).replace(out / relative)
+                else:
+                    (out / relative).unlink()
+            except OSError as rollback_error:
+                exc.add_note(f"Could not roll back {out / relative}: {rollback_error}")
+        raise
+
+
 def export(out, formats):
     if not bpy.data.filepath:
         raise ValueError("Open a saved .blend before exporting.")
     source = Path(bpy.data.filepath).resolve()
     if source.is_relative_to(REPO):
         source = source.relative_to(REPO)
+    scatter_png = subsurface_png()
     scene = bpy.context.scene
     scene.frame_set(1)
     objects = list(bpy.data.collections["CHARACTER"].all_objects)
@@ -46,20 +112,6 @@ def export(out, formats):
             total = sum(group.weight for group in vertex.groups)
             if abs(total - 1.0) > 1e-5 or len(vertex.groups) > 4:
                 raise ValueError(f"{obj.name}/{vertex.index} has invalid skin weights: {total}")
-    for fmt in formats:
-        path = str(out / f"{ASSET}.{fmt}")
-        if fmt == "glb":
-            bpy.ops.export_scene.gltf(
-                filepath=path, export_format="GLB", use_selection=True,
-                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
-            )
-        else:
-            bpy.ops.export_scene.fbx(
-                filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
-                axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
-                use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
-                bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
-            )
     data = {
         "id": ASSET,
         "source": source.as_posix(),
@@ -69,20 +121,55 @@ def export(out, formats):
             "original_work": "SOCIETY project asset; no separate license asserted",
         },
         "export_formats": formats,
+        "skin_subsurface_weight_map": f"textures/{SUBSURFACE_MAP}",
         "polycount": {"triangles": triangles, "vertices_before_uv_splits": sum(len(m.data.vertices) for m in meshes)},
         "lods": [{"level": 0, "triangles": triangles}],
         "scale_cm": round(float(rig["height_m"]) * 100, 1),
         "pivot": "Ground plane between shoes, +Z up and -Y forward in Blender",
         "collision": "None supplied; gameplay capsule belongs to the engine character",
     }
-    metadata = out / "metadata"
-    metadata.mkdir(exist_ok=True)
-    (metadata / f"{ASSET}.json").write_text(json.dumps(data, indent=2) + "\n")
+    with TemporaryDirectory(dir=out) as directory:
+        stage = Path(directory)
+        sidecar = Path(data["skin_subsurface_weight_map"])
+        metadata = Path("metadata") / f"{ASSET}.json"
+        (stage / sidecar.parent).mkdir()
+        (stage / sidecar).write_bytes(scatter_png)
+        (stage / metadata.parent).mkdir()
+        (stage / metadata).write_text(json.dumps(data, indent=2) + "\n")
+        outputs = [sidecar, metadata]
+        for fmt in dict.fromkeys(formats):
+            filename = f"{ASSET}.{fmt}"
+            path = str(stage / filename)
+            if fmt == "glb":
+                result = bpy.ops.export_scene.gltf(
+                    filepath=path, export_format="GLB", use_selection=True,
+                    export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+                    export_vertex_color="MATERIAL",
+                )
+            else:
+                result = bpy.ops.export_scene.fbx(
+                    filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
+                    axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
+                    use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
+                    bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
+                )
+            if "FINISHED" not in result or not (stage / filename).is_file():
+                raise RuntimeError(f"{fmt.upper()} export did not finish")
+            outputs.append(Path(filename))
+        # The verifier resets its scene on import, so run it in a separate Blender process.
+        subprocess.run([
+            bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1",
+            "--python", str(Path(__file__).resolve()), "--", "--out", str(stage),
+            "verify", "--formats", *formats,
+        ], check=True)
+        publish_exports(stage, out, outputs)
     print(f"Exported {ASSET}: {len(meshes)} skinned meshes, {triangles} triangles")
 
 
 def verify(out, formats):
     metadata = json.loads((out / "metadata" / f"{ASSET}.json").read_text())
+    scatter = bpy.data.images.load(str(out / metadata["skin_subsurface_weight_map"]))
+    assert tuple(scatter.size) == (2048, 2048), "Subsurface weight map missing or invalid"
     for fmt in formats:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         args = {"filepath": str(out / f"{ASSET}.{fmt}")}
@@ -97,6 +184,32 @@ def verify(out, formats):
                        for obj in bpy.data.objects), "Authoring/studio objects leaked into export"
         assert len(rig.data.bones) >= 70
         body, = [obj for obj in meshes if obj.name.startswith("Body") and obj.data.shape_keys]
+        skin_mat = body.data.materials[0]
+        skin = skin_mat.node_tree.nodes.get("Principled BSDF")
+        if fmt == "fbx":
+            r, g, b = skin.inputs["Base Color"].default_value[:3]
+            assert 0 < b < g < r < .5, f"FBX skin diffuse is not brown: {(r, g, b)}"
+            print(f"FBX skin base colour (linear RGB): ({r:.4f}, {g:.4f}, {b:.4f})")
+        else:
+            with Path(args["filepath"]).open("rb") as glb:
+                glb.seek(12)
+                json_size = int.from_bytes(glb.read(4), "little")
+                assert glb.read(4) == b"JSON", "GLB is missing its JSON chunk"
+                materials = json.loads(glb.read(json_size))["materials"]
+            material, = [mat for mat in materials if mat["name"] == skin_mat.name]
+            assert "metallicRoughnessTexture" in material["pbrMetallicRoughness"], "GLB skin roughness map missing"
+        for channel in ("Base Color", "Roughness", "Normal"):
+            assert any(image.packed_file and tuple(image.size) == (2048, 2048)
+                       for image in linked_images(skin.inputs[channel])), (
+                f"{fmt}: skin {channel} texture was not re-imported"
+            )
+        for name in ("Hair_SweptCrop_Cards", "Hair_SweptCrop_Base"):
+            groom, = [obj for obj in meshes if obj.name.startswith(name)]
+            nodes = groom.data.materials[0].node_tree.nodes
+            alpha = nodes.get("Principled BSDF").inputs["Alpha"]
+            assert any(image.packed_file and image.channels == 4 for image in linked_images(alpha)), (
+                f"{fmt}: {name} RGBA texture was not re-imported into alpha"
+            )
         keys = body.data.shape_keys.key_blocks
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
@@ -108,7 +221,9 @@ def verify(out, formats):
             assert any((a.co - b.co).length > .001 for a, b in zip(raise_key.data, brow_keys[0].data)), (
                 f"{side} brow raise did not survive export"
             )
-        assert body.data.color_attributes, "Complexion attribute missing"
+        if fmt == "fbx":
+            color = body.data.color_attributes.active_color
+            assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
         assert all(any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers) for obj in meshes)
@@ -121,7 +236,8 @@ def verify(out, formats):
                    for p in obj.bound_box)
         assert abs(height * 100 - metadata["scale_cm"]) < 1.0 and abs(foot) < .003, (height, foot)
         print(f"Verified {fmt.upper()}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
-              f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle and embedded iris")
+              f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle, embedded iris, "
+              "skin albedo/roughness/normal and hair alpha; subsurface weight sidecar")
 
 
 def main():

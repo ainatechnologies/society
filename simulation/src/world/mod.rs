@@ -12,6 +12,7 @@ use crate::ids::{CitizenId, EventId, HouseholdId};
 use crate::institutions::Municipality;
 use crate::metrics::MetricsLog;
 use crate::narratives::events::{EventKind, EventLog, Visibility, WorldEvent};
+use crate::narratives::first_day::{self, FirstDay};
 use crate::narratives::memory::{self, KnowledgeSource, Memory};
 use crate::time::Tick;
 use crate::world::social::SocialGraph;
@@ -19,6 +20,7 @@ use crate::Money;
 pub use household::Household;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Daily market counters (reset each day after metrics are sampled).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -61,6 +63,8 @@ pub struct World {
     pub metrics: MetricsLog,
     pub founded_this_month: u32,
     pub shocks_applied: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) first_days: BTreeMap<CitizenId, FirstDay>,
 }
 
 impl World {
@@ -102,7 +106,7 @@ impl World {
         }
         witnesses.sort();
         witnesses.dedup();
-        for w in witnesses {
+        for &w in &witnesses {
             let involved = participants.contains(&w);
             let m = Memory {
                 event: id,
@@ -118,13 +122,18 @@ impl World {
             .counts
             .entry(kind.name().to_string())
             .or_default() += 1;
-        self.events.events.push(WorldEvent {
+        let event = WorldEvent {
             id,
             tick: self.tick,
             kind,
             visibility,
             importance,
-        });
+        };
+        self.social.register_citizens(&self.citizens, self.tick);
+        let detail = crate::narratives::chronicle::describe(self, &event);
+        self.social
+            .record_world_event(&event, witnesses.into_iter().collect(), detail);
+        self.events.events.push(event);
         id
     }
 
@@ -139,6 +148,7 @@ impl World {
             self.end_of_day();
         }
         self.tick = Tick(t.0 + 1);
+        first_day::advance(self);
     }
 
     pub fn run_hours(&mut self, hours: u64) {
@@ -153,6 +163,8 @@ impl World {
 
     fn start_of_day(&mut self) {
         let t = self.tick;
+        self.social.register_citizens(&self.citizens, t);
+        self.social.tick_daily(t);
         self.apply_shocks(t.day_index());
         if t.day_index() > 0 && t.weekday() == 0 {
             labor::weekly_payroll(self);

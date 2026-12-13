@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ids::{CitizenId, EventId};
-use crate::time::Tick;
+use crate::time::{Tick, DAYS_PER_WEEK, HOURS_PER_DAY};
 use serde::{Deserialize, Serialize};
 
 use super::consent::CitizenSocialProfile;
@@ -9,7 +9,7 @@ use super::graph::Graph;
 use super::memory::MemoryStore;
 use super::*;
 
-const WEEK_HOURS: u64 = 7 * 24;
+const WEEK_HOURS: u64 = DAYS_PER_WEEK * HOURS_PER_DAY;
 
 /// The engine resolves membership at the time of the event. The module never infers witnesses.
 #[derive(Clone, Debug)]
@@ -200,6 +200,10 @@ impl Default for RelationshipSimulation {
 }
 
 impl RelationshipSimulation {
+    pub(crate) fn registered_citizens(&self) -> usize {
+        self.citizens.len()
+    }
+
     /// Engine-internal directed edge. Validate the viewer before projecting it to a client.
     pub fn relationship(&self, from: CitizenId, to: CitizenId) -> Option<&Relationship> {
         self.relationships.get(&from)?.get(&to)
@@ -222,6 +226,19 @@ impl RelationshipSimulation {
     /// Citizen-scoped query. The engine must bind `citizen` to the authenticated viewer.
     pub fn memory_view(&self, citizen: CitizenId, id: MemoryId) -> Option<&MemoryRecord> {
         self.memories.get(&citizen)?.get(&id)
+    }
+
+    /// Memories of one event, scoped to the authenticated citizen.
+    pub fn memories_about(
+        &self,
+        citizen: CitizenId,
+        event: EventId,
+    ) -> impl Iterator<Item = &MemoryRecord> {
+        self.memories
+            .get(&citizen)
+            .into_iter()
+            .flat_map(BTreeMap::values)
+            .filter(move |record| record.recollection().event == event)
     }
 
     pub fn consent_view(&self, citizen: CitizenId, id: ConsentId) -> Option<&ConsentRequest> {
@@ -812,7 +829,7 @@ impl SocialSimulationContract for RelationshipSimulation {
     }
 
     fn tick_daily(&mut self, tick: Tick) -> Vec<SocialConsequence> {
-        let day = tick.0 / 24;
+        let day = tick.day_index();
         if tick.0 < self.latest_tick.0 || day <= self.last_day {
             return Vec::new();
         }

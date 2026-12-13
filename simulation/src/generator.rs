@@ -211,6 +211,7 @@ pub fn empty_world(config: SimConfig) -> World {
         metrics: MetricsLog::default(),
         founded_this_month: 0,
         shocks_applied: 0,
+        first_days: Default::default(),
     }
 }
 

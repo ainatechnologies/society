@@ -641,6 +641,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "society-sim",
 ]
 
 [[package]]
@@ -697,7 +698,9 @@ version = "0.1.0"
 dependencies = [
  "fs2",
  "rusqlite",
+ "serde_json",
  "society-identity",
+ "society-sim",
  "tempfile",
  "thiserror",
 ]
@@ -711,6 +714,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "society-narratives",
 ]
 
 [[package]]

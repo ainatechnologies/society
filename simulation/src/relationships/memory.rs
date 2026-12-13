@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ids::{CitizenId, EventId};
-use crate::time::Tick;
+use crate::time::{Tick, HOURS_PER_DAY};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -103,11 +103,11 @@ impl MemoryRecord {
         let since = recollection
             .last_recalled_tick
             .unwrap_or(recollection.created_tick);
-        let days = tick.0.saturating_sub(since.0) / 24;
+        let days = tick.0.saturating_sub(since.0) / HOURS_PER_DAY;
         if days >= 8 {
             *self = Self::Summary(MemorySummary {
                 recollection: recollection.clone(),
-                summarized_tick: Tick(since.0.saturating_add(8 * 24)),
+                summarized_tick: Tick(since.0.saturating_add(8 * HOURS_PER_DAY)),
             });
             return true;
         }
