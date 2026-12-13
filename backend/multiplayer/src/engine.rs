@@ -1,11 +1,8 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{value::RawValue, Value};
+use serde_json::Value;
+pub use society_sim::{ids::CitizenId, persistence::SaveEnvelope};
 
 use crate::BoxError;
-
-#[derive(Clone, Copy, Debug, PartialOrd, Ord, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct CitizenId(pub u32);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
@@ -27,17 +24,6 @@ pub struct EngineView {
     pub citizen: Value,
     pub household: Value,
     pub events: Vec<Value>,
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SaveEnvelope {
-    pub format: String,
-    pub format_version: u32,
-    pub engine_version: String,
-    pub tick: u64,
-    pub state_hash: String,
-    pub world: Box<RawValue>,
 }
 
 pub trait Engine: Send {

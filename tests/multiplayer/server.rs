@@ -8,7 +8,10 @@ use society_multiplayer::{
         ClientMessage, ErrorCode, Intent, Position, Receipt, ServerMessage, INTEREST_RADIUS,
         MAX_CLIENT_FRAME, MAX_SERVER_FRAME, VERSION,
     },
-    reference_engine, Server, DEFAULT_WORLD,
+    Server, DEFAULT_WORLD,
+};
+use society_sim::{
+    citizens::Controller, economy::ledger::TxReason, generator, invariants, persistence, SimConfig,
 };
 use tokio::{io::AsyncWriteExt, net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
 use tokio_util::codec::{Framed, LengthDelimitedCodec};
@@ -208,13 +211,20 @@ impl Client {
     }
 
     fn balance(&self) -> i64 {
-        self.you.as_ref().unwrap().household["savings_paisa"]
+        self.you.as_ref().unwrap().household["cash"]
             .as_i64()
             .unwrap()
     }
 
     fn events(&self) -> &[Value] {
         &self.you.as_ref().unwrap().events
+    }
+
+    fn gifts(&self) -> Vec<&Value> {
+        self.events()
+            .iter()
+            .filter(|event| event["text"].as_str().unwrap().contains(" gave "))
+            .collect()
     }
 }
 
@@ -244,13 +254,19 @@ async fn clients_share_authoritative_world_and_recover() {
         c.until(all_present),
         d.until(all_present)
     );
+    let initial = a.balance();
+    assert!(initial > 20);
+    assert_eq!(b.balance(), initial);
+    assert_eq!(c.balance(), initial);
+    assert_eq!(d.balance(), initial);
+    let amount = initial * 4 / 5;
     let isolated = Client::join(server.addr, Some("Sarvan"), None).await;
     assert_eq!(
         isolated.nearby.keys().copied().collect::<Vec<_>>(),
         vec![isolated.citizen]
     );
-    assert_eq!(isolated.balance(), 100);
-    assert!(isolated.events().is_empty());
+    assert_eq!(isolated.balance(), initial);
+    assert!(isolated.gifts().is_empty());
     let mut invalid_resume = connect(server.addr).await;
     write(&mut invalid_resume, hello(Some("Sarvan"), Some(a.token))).await;
     assert!(matches!(
@@ -285,7 +301,7 @@ async fn clients_share_authoritative_world_and_recover() {
     ));
     assert!(
         matches!(a.act(Intent::Command { command: json!({ "type": "SetBalance", "citizen": a_id, "balance": 900 }) }).await,
-        ServerMessage::CommandRejected { error, .. } if error.code == "unsupported_command")
+        ServerMessage::CommandRejected { error, .. } if error.code == "invalid_command")
     );
     write(&mut a.socket, json!({ "type": "act", "request_id": Uuid::new_v4(), "intent": { "kind": "move", "dx": 1, "dy": 0, "x": 800 } })).await;
     assert!(matches!(
@@ -300,14 +316,14 @@ async fn clients_share_authoritative_world_and_recover() {
     let second = Uuid::new_v4();
     let ((), spoof, legitimate) = tokio::join!(
         async {
-            a.send(first, gift(a_id, b_id, 80)).await;
-            a.send(second, gift(a_id, c_id, 80)).await;
+            a.send(first, gift(a_id, b_id, amount)).await;
+            a.send(second, gift(a_id, c_id, amount)).await;
         },
         d.act(gift(a_id, d_id, 100)),
         c.act(gift(c_id, d_id, 10))
     );
     assert!(
-        matches!(spoof, ServerMessage::CommandRejected { error, .. } if error.code == "not_controller")
+        matches!(spoof, ServerMessage::CommandRejected { error, .. } if error.code == "not_authorized")
     );
     assert!(matches!(
         legitimate,
@@ -319,19 +335,27 @@ async fn clients_share_authoritative_world_and_recover() {
     let ServerMessage::Accepted { receipt, .. } = a.result(first).await else {
         panic!("gift rejected")
     };
+    let Receipt::Engine { outcome } = &receipt else {
+        panic!("expected an engine receipt for the gift")
+    };
+    let gift_tx = outcome["tx"]
+        .as_u64()
+        .expect("gift receipt includes the ledger transaction ID");
     assert!(matches!(a.result(second).await,
         ServerMessage::CommandRejected { error, .. } if error.code == "insufficient_funds"));
     tokio::join!(
-        a.until(|client| client.balance() == 20),
-        b.until(|client| client.balance() == 180),
-        c.until(|client| client.balance() == 90),
-        d.until(|client| client.balance() == 110)
+        a.until(|client| client.balance() == initial - amount),
+        b.until(|client| client.balance() == initial + amount),
+        c.until(|client| client.balance() == initial - 10),
+        d.until(|client| client.balance() == initial + 10)
     );
-    assert_eq!(a.events().len(), 1);
-    assert_eq!(b.events(), a.events());
-    assert_eq!(c.events().len(), 1);
-    assert_eq!(d.events(), c.events());
-    assert_ne!(c.events(), a.events());
+    assert_eq!(a.gifts().len(), 1);
+    assert_eq!(a.gifts()[0]["event"], b.gifts()[0]["event"]);
+    assert_eq!(b.gifts().len(), 1);
+    assert_eq!(c.gifts().len(), 1);
+    assert_eq!(c.gifts()[0]["event"], d.gifts()[0]["event"]);
+    assert_eq!(d.gifts().len(), 1);
+    assert_ne!(c.gifts()[0]["event"], a.gifts()[0]["event"]);
 
     for _ in 0..=INTEREST_RADIUS {
         a.move_x(1).await;
@@ -351,7 +375,7 @@ async fn clients_share_authoritative_world_and_recover() {
     b.until(|client| !client.nearby.contains_key(&a_id)).await;
     let a = Client::join(server.addr, None, Some(token)).await;
     assert_eq!(a.citizen, a_id);
-    assert_eq!(a.balance(), 20);
+    assert_eq!(a.balance(), initial - amount);
     assert_eq!(
         a.nearby[&a_id],
         Position {
@@ -367,22 +391,35 @@ async fn clients_share_authoritative_world_and_recover() {
     let stored: Value = serde_json::from_slice(&bytes).unwrap();
     let saved = &stored["body"]["engine"];
     assert_eq!(saved["format"], "society-save");
-    assert_eq!(saved["format_version"], 1);
-    let accounts = saved["world"]["accounts"].as_array().unwrap();
-    assert_eq!(accounts[0], -400);
-    assert_eq!(accounts[1], 0);
-    assert_eq!(
-        accounts
-            .iter()
-            .map(|value| value.as_i64().unwrap())
-            .sum::<i64>(),
-        0
-    );
-    assert!(saved["world"]["citizens"]
-        .as_array()
-        .unwrap()
+    assert_eq!(saved["format_version"], persistence::FORMAT_VERSION);
+    let world = persistence::load_str(&saved.to_string()).unwrap();
+    assert_eq!(world.config.settlement_name, DEFAULT_WORLD);
+    assert_eq!(world.ledger.total(), 0);
+    let tx = world
+        .ledger
+        .recent
         .iter()
-        .all(|citizen| citizen["online"] == false));
+        .find(|tx| tx.id.0 == gift_tx)
+        .unwrap();
+    assert_eq!(tx.reason, TxReason::Gift);
+    assert_eq!(tx.amount, amount);
+    assert_eq!(
+        tx.from,
+        world.households[world.citizen(a_id).household.idx()].account
+    );
+    assert_eq!(
+        tx.to,
+        world.households[world.citizen(b_id).household.idx()].account
+    );
+    let violations = invariants::check(&world);
+    assert!(violations.is_empty(), "{violations:?}");
+    assert_eq!(world.citizen_cash(a_id), initial - amount);
+    for citizen in [a_id, b_id, c_id, d_id] {
+        assert!(matches!(
+            world.citizen(citizen).controller,
+            Controller::Human { online: false, .. }
+        ));
+    }
 
     let audit = data.path().join(DEFAULT_WORLD).join("audit.jsonl");
     let original_audit = fs::read_to_string(&audit).unwrap();
@@ -401,8 +438,8 @@ async fn clients_share_authoritative_world_and_recover() {
             y: 0
         }
     );
-    assert_eq!(a.balance(), 20);
-    a.send(first, gift(a_id, b_id, 80)).await;
+    assert_eq!(a.balance(), initial - amount);
+    a.send(first, gift(a_id, b_id, amount)).await;
     assert!(
         matches!(a.result(first).await, ServerMessage::Accepted { receipt: replay, .. } if replay == receipt)
     );
@@ -414,14 +451,14 @@ async fn clients_share_authoritative_world_and_recover() {
             ..
         }
     ));
-    assert_eq!(a.balance(), 20);
+    assert_eq!(a.balance(), initial - amount);
     let isolated = Client::join(server.addr, Some("Sarvan"), Some(isolated.token)).await;
-    assert_eq!(isolated.balance(), 100);
+    assert_eq!(isolated.balance(), initial);
     server.stop().await;
 
     let original = fs::read(&checkpoint).unwrap();
     let mut tampered: Value = serde_json::from_slice(&original).unwrap();
-    tampered["body"]["engine"]["world"]["accounts"][0] = json!(0);
+    tampered["body"]["engine"]["world"]["tick"] = json!(999);
     fs::write(&checkpoint, serde_json::to_vec(&tampered).unwrap()).unwrap();
     let invalid = Server::bind(
         "127.0.0.1:0".parse().unwrap(),
@@ -441,6 +478,28 @@ async fn clients_share_authoritative_world_and_recover() {
     )
     .await;
     assert!(matches!(invalid, Err(err) if err.to_string().contains("audit chain mismatch")));
+}
+
+#[tokio::test]
+async fn handshake_requires_protocol_v2() {
+    let data = tempfile::tempdir().unwrap();
+    let server = Running::start(data.path(), vec![]).await;
+    let mut socket = connect(server.addr).await;
+    write(&mut socket, json!({"type": "hello", "version": 1})).await;
+    assert!(matches!(
+        read(&mut socket).await,
+        ServerMessage::Rejected {
+            code: ErrorCode::InvalidVersion,
+            ..
+        }
+    ));
+    let mut socket = connect(server.addr).await;
+    write(&mut socket, json!({"type": "hello", "version": 2})).await;
+    assert!(matches!(
+        read(&mut socket).await,
+        ServerMessage::Welcome { version: 2, .. }
+    ));
+    server.stop().await;
 }
 
 #[tokio::test]
@@ -499,24 +558,17 @@ async fn persistence_is_private() {
 }
 
 #[test]
-fn engine_rejects_corrupt_v1_state_hash() {
-    let mut engine = reference_engine(DEFAULT_WORLD, None).unwrap();
-    engine.tick().unwrap();
-    let saved = serde_json::to_vec(&engine.save().unwrap()).unwrap();
-    let valid: SaveEnvelope = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(
-        reference_engine(DEFAULT_WORLD, Some(valid))
-            .unwrap()
-            .save()
-            .unwrap()
-            .tick,
-        1
-    );
-    let mut invalid: SaveEnvelope = serde_json::from_slice(&saved).unwrap();
+fn engine_rejects_corrupt_state_hash() {
+    let mut world = generator::generate(SimConfig::new(42, 16));
+    world.step();
+    let mut invalid: SaveEnvelope = persistence::to_envelope(&world).unwrap();
+    let valid = persistence::load_str(&serde_json::to_string(&invalid).unwrap()).unwrap();
+    assert_eq!(valid.tick.0, 1);
     invalid.state_hash = "0000000000000000".to_owned();
-    assert!(
-        matches!(reference_engine(DEFAULT_WORLD, Some(invalid)), Err(err) if err.to_string().contains("engine state hash"))
-    );
+    assert!(matches!(
+        persistence::load_str(&serde_json::to_string(&invalid).unwrap()),
+        Err(persistence::PersistenceError::HashMismatch { .. })
+    ));
 }
 
 #[tokio::test]
@@ -535,4 +587,29 @@ async fn checkpoint_failure_stops_server_with_error() {
         .unwrap()
         .unwrap_err();
     assert!(error.to_string().contains("world Nahrabad stopped:"));
+}
+
+#[tokio::test]
+async fn a_world_without_vacant_housing_still_resumes_players() {
+    let data = tempfile::tempdir().unwrap();
+    let server = Running::start(data.path(), vec![]).await;
+    let existing = Client::join(server.addr, None, None).await;
+    for _ in 0..128 {
+        let mut socket = connect(server.addr).await;
+        write(&mut socket, hello(None, None)).await;
+        match read(&mut socket).await {
+            ServerMessage::Welcome { .. } => {}
+            ServerMessage::Rejected {
+                code: ErrorCode::WorldFull,
+                ..
+            } => {
+                let resumed = Client::join(server.addr, None, Some(existing.token)).await;
+                assert_eq!(resumed.citizen, existing.citizen);
+                server.stop().await;
+                return;
+            }
+            other => panic!("unexpected join reply: {other:?}"),
+        }
+    }
+    panic!("expected the generated world to run out of housing");
 }
