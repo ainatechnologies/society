@@ -306,6 +306,9 @@ fn main() {
                         }
                     }
                 }
+                if let Some(dir) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(dir).unwrap();
+                }
                 std::fs::write(&p, wtr).unwrap();
             }
             if let Some(p) = out {
