@@ -64,6 +64,9 @@ pub fn buy_food(w: &mut World, shopper: CitizenId, hh: HouseholdId) -> u32 {
     let tick = w.tick;
     w.today.grocery_trips += 1;
     for b in open_sellers(w, BusinessKind::Grocer, shopper) {
+        if w.ledger.balance(acct) < w.businesses[b.idx()].price {
+            continue;
+        }
         if !try_serve(w, b) {
             continue;
         }
