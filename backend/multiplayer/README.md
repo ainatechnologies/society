@@ -29,8 +29,10 @@ to select Nahrabad. Example enrollment (substitute the issued credential):
 
 `welcome` returns a public `citizen` ID and the private bearer `resume_token`. To reconnect,
 send a v3 `hello` with the latest token instead of `guest`. Identity rejects a second active
-session and rotates the token on successful resume. Replace your stored token with the one in
-each `welcome`. Send `{"type":"ping"}` during inactivity.
+session using the current token and rotates the token on successful resume. Replace your stored
+token with the one in each `welcome`. If you did not receive `welcome`, retry with your original
+credential. Server snapshots do not confirm delivery; using the new token for an engine command
+through its connection does. Send `{"type":"ping"}` during inactivity.
 
 Example player messages (replace the request and citizen IDs with your own):
 

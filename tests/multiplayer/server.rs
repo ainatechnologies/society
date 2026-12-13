@@ -573,11 +573,16 @@ async fn handshake_requires_v3_and_an_issued_credential() {
             }
         ));
     }
-    let client = Client::join(server.addr, enroll(None, issued.clone())).await;
+    let mut client = Client::join(server.addr, enroll(None, issued.clone())).await;
     assert_eq!(
         client.you.as_ref().unwrap().citizen["name"],
         "Farzaneh Daryani"
     );
+    let citizen = client.citizen;
+    assert!(matches!(
+        client.act(gift(citizen, citizen, 0)).await,
+        ServerMessage::CommandRejected { .. }
+    ));
     for (message, expected) in [
         (enroll(None, issued), ErrorCode::InvalidSession),
         (hello(None, Some(client.token)), ErrorCode::AlreadyJoined),
@@ -588,6 +593,62 @@ async fn handshake_requires_v3_and_an_issued_credential() {
             matches!(read(&mut socket).await, ServerMessage::Rejected { code, .. } if code == expected)
         );
     }
+    server.stop().await;
+}
+
+async fn lose_welcome(
+    addr: SocketAddr,
+    message: ClientMessage,
+    observer: &mut Client,
+) -> CitizenId {
+    let mut socket = connect(addr).await;
+    write(&mut socket, message).await;
+    observer.until(|client| client.nearby.len() == 2).await;
+    let citizen = *observer
+        .nearby
+        .keys()
+        .find(|id| **id != observer.citizen)
+        .unwrap();
+    drop(socket);
+    observer
+        .until(|client| !client.nearby.contains_key(&citizen))
+        .await;
+    citizen
+}
+
+#[tokio::test]
+async fn lost_welcome_allows_guest_and_resume_retries_across_restart() {
+    let data = tempfile::tempdir().unwrap();
+    let observer_guest = guest(data.path(), DEFAULT_WORLD);
+    let guest_hello = enroll(None, guest(data.path(), DEFAULT_WORLD));
+    let server = Running::start(data.path(), vec![]).await;
+    let mut observer = Client::join(server.addr, enroll(None, observer_guest)).await;
+    let citizen = lose_welcome(server.addr, guest_hello.clone(), &mut observer).await;
+    assert_eq!(
+        lose_welcome(server.addr, guest_hello.clone(), &mut observer).await,
+        citizen
+    );
+    let observer_token = observer.token;
+    server.stop().await;
+
+    let server = Running::start(data.path(), vec![]).await;
+    let mut observer = Client::join(server.addr, hello(None, Some(observer_token))).await;
+    let client = Client::join(server.addr, guest_hello).await;
+    assert_eq!(client.citizen, citizen);
+    let resume_hello = hello(None, Some(client.token));
+    drop(client);
+    observer
+        .until(|client| !client.nearby.contains_key(&citizen))
+        .await;
+    assert_eq!(
+        lose_welcome(server.addr, resume_hello.clone(), &mut observer).await,
+        citizen
+    );
+    server.stop().await;
+
+    let server = Running::start(data.path(), vec![]).await;
+    let client = Client::join(server.addr, resume_hello).await;
+    assert_eq!(client.citizen, citizen);
     server.stop().await;
 }
 

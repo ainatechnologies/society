@@ -36,8 +36,7 @@ pub(crate) fn open(dir: &Path, name: &str) -> Result<PersistentWorld, BoxError> 
 }
 
 pub(crate) fn view(world: &PersistentWorld, token: &SessionToken) -> Result<EngineView, BoxError> {
-    let private = world.citizen_view(token)?;
-    let household = world.household_view(token)?;
+    let (private, household) = world.session_snapshot(token)?;
     let events = private
         .known_events
         .as_deref()
