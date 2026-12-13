@@ -6,6 +6,8 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const board = { x: 5, z: -3.95 };
 const keys = new Set<string>();
 const movement = ['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'];
+const coarsePointer = matchMedia('(pointer:coarse)');
+let usedTouch = false;
 let state = load();
 let world: ReturnType<typeof makeWorld> | undefined;
 let open: string | null = null;
@@ -21,13 +23,19 @@ let last = 0, saving = 0;
 function begin() {
   if (!state || !world) return;
   el('intro').hidden = true;
-  for (const id of ['hud','objective','help','touch']) el(id).hidden = false;
-  el('help').innerHTML = matchMedia('(pointer:coarse)').matches
-    ? '<kbd>Stick</kbd> Move <kbd>Drag</kbd> Look <kbd>Tap</kbd> Talk'
-    : '<kbd>WASD</kbd> Move <kbd>Drag</kbd> Look <kbd>E</kbd> Interact';
+  for (const id of ['hud','objective','help']) el(id).hidden = false;
+  updateTouchControls();
   world.start(state.view());
   state.save();
   hud();
+}
+function updateTouchControls() {
+  const enabled = !!world && !!state && (coarsePointer.matches || usedTouch);
+  document.body.classList.toggle('touch-input', enabled);
+  el('touch').hidden = !enabled;
+  el('help').innerHTML = enabled
+    ? '<kbd>Stick</kbd> Move <kbd>Drag</kbd> Look <kbd>Tap</kbd> Talk'
+    : '<kbd>WASD</kbd> Move <kbd>Drag</kbd> Look <kbd>E</kbd> Interact';
 }
 function hud() {
   if (!state) return;
@@ -116,6 +124,12 @@ el<HTMLFormElement>('create').onsubmit = event => {
 el('name').oninput = () => el<HTMLInputElement>('name').setCustomValidity('');
 el('prompt').onclick = interact;
 el('close').onclick = dismiss;
+coarsePointer.addEventListener('change', updateTouchControls);
+window.addEventListener('pointerdown', event => {
+  if (event.pointerType !== 'touch' || usedTouch) return;
+  usedTouch = true;
+  updateTouchControls();
+}, {capture:true, passive:true});
 window.addEventListener('keydown', event => {
   if (!state) return;
   const k = event.key.toLowerCase();
@@ -184,7 +198,7 @@ function frame(now: number) {
     const prompt = el('prompt');
     const title = nearby === 'board' ? 'Read job board' : 'Talk to ' + citizens.find(c => c.id === nearby)?.name;
     prompt.hidden = !nearby || !!open || !!shiftEnds;
-    if (!prompt.hidden) prompt.textContent = (matchMedia('(pointer:coarse)').matches ? '' : '[E]  ') + title;
+    if (!prompt.hidden) prompt.textContent = (el('touch').hidden ? '[E]  ' : '') + title;
     if (now > saving) { state.save(); saving = now + 2800; }
     hud();
   } else world.preview(now);
