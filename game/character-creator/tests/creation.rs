@@ -316,6 +316,24 @@ fn narrative_only_adds_affirmative_ambitions() {
 }
 
 #[test]
+fn narrative_limits_negation_to_its_own_predicate() {
+    let (draft, world) = fixture();
+    for description in [
+        "I have no work experience and want to start a business.",
+        "I do not have work experience and I want to start a business.",
+        "I don't want to move to the city and want to start a business.",
+        "With no work experience I want to start a business.",
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(
+            suggestion.draft.origin.ambitions,
+            [Ambition::StartBusiness],
+            "{description}"
+        );
+    }
+}
+
+#[test]
 fn cli_exchanges_json_without_an_engine_or_renderer() {
     let run = |payload: &Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_society-character-creation"))

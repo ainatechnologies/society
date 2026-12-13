@@ -119,7 +119,7 @@ pub fn suggest_origin(
     let wants = |goal: &[&str]| {
         goal_clauses.iter().any(|words| {
             words
-                .split(|word| matches!(*word, "but" | "however" | "yet"))
+                .split(|word| matches!(*word, "and" | "but" | "however" | "yet"))
                 .any(|clause| affirmative_goal(clause, goal))
         })
     };
@@ -178,7 +178,7 @@ fn affirmative_goal(clause: &[&str], goal: &[&str]) -> bool {
                 && &window[2..] == goal
                 && !clause[..index]
                     .iter()
-                    .any(|word| matches!(*word, "no" | "not" | "never"))
+                    .any(|word| matches!(*word, "not" | "never"))
                 && !clause[..index]
                     .windows(2)
                     .any(|window| matches!(window, ["don" | "doesn" | "didn" | "wouldn", "t"]))
