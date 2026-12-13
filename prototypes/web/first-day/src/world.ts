@@ -45,7 +45,9 @@ function batchStatic(root: T.Object3D, excluded: ReadonlySet<T.Object3D>) {
   for (const geo of parts) geo.dispose();
   if (geometry) {
     for (const mesh of meshes) mesh.removeFromParent();
-    root.add(new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:0.87})));
+    const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:0.87});
+    root.add(new T.Mesh(geometry,material));
+    return material;
   }
 }
 type Solid = { x0:number; x1:number; z0:number; z1:number; h:number };
@@ -269,22 +271,30 @@ export function makeWorld(host:HTMLElement) {
   box(scene,teak,5,1.01,-4.14,1.31,0.91,0.15);
   sign(scene,'HELP WANTED','PAID CAFÉ SHIFT · 36 SKA',5,1.02,-4.048,1.19,0.78,1,'#515d4a');
 
+  const roadside=new Map<T.Group,T.Box3[]>();
+  const propBounds=(object:T.Object3D)=>new T.Box3().setFromObject(object).expandByScalar(0.13);
   const trees=[[-14.5,3.6],[-3.65,3.85],[3.15,-3.75],[12.2,-3.8],[16.3,3.78],[-12.65,-4.04]];
   for(const [x,z] of trees) {
     shadow(scene,x,z,1.76,0.19);
-    post(scene,0xb48665,x,0.19,z,0.63,0.36);
-    post(scene,0x705740,x,1.28,z,0.13,2.2);
+    const tree=new T.Group(), crown=new T.Group();
+    scene.add(tree); tree.add(crown);
+    const planter=post(tree,0xb48665,x,0.19,z,0.63,0.36);
+    const trunk=post(tree,0x705740,x,1.28,z,0.13,2.2);
     for(let i=0;i<8;i++){
       const angle=i*2.4,diameter=0.68+seeded()*0.45;
-      const b=ball(scene,[0x77894c,0x65844f,0x98a059,0x899751][i%4],x+Math.sin(angle)*0.72,2.35+seeded()*1.05,z+Math.cos(angle)*0.76,diameter,diameter*0.75,diameter);
+      const b=ball(crown,[0x77894c,0x65844f,0x98a059,0x899751][i%4],x+Math.sin(angle)*0.72,2.35+seeded()*1.05,z+Math.cos(angle)*0.76,diameter,diameter*0.75,diameter);
       b.rotation.y=seeded()*6.2;
     }
+    roadside.set(tree,[propBounds(planter),propBounds(trunk),propBounds(crown)]);
   }
   for(const [x,z] of [[-17,-3.6],[-6.1,-4.5],[0.3,3.8],[13.7,3.8]]) {
-    post(scene,0x514a3c,x,1.51,z,0.055,3.02);
-    box(scene,0x514a3c,x,3.01,z,0.33,0.08,0.31);
-    box(scene,0xffcb7a,x,3.17,z,0.25,0.27,0.24);
-    box(scene,0x514a3c,x,3.34,z,0.34,0.08,0.32);
+    const lamp=new T.Group();
+    scene.add(lamp);
+    post(lamp,0x514a3c,x,1.51,z,0.055,3.02);
+    box(lamp,0x514a3c,x,3.01,z,0.33,0.08,0.31);
+    box(lamp,0xffcb7a,x,3.17,z,0.25,0.27,0.24);
+    box(lamp,0x514a3c,x,3.34,z,0.34,0.08,0.32);
+    roadside.set(lamp,[propBounds(lamp)]);
   }
   for(const [x,z] of [[-5.8,-3.85],[-4.6,-4.32],[-11.82,4.12],[1.6,-4.2],[12.8,-4.32],[14.52,4.1]]) plant(scene,x,z,0.74);
   for(const [x,z] of [[-3,-4.21],[-2.2,-4.38],[4.1,-4.34],[3.48,-4.55]]) {
@@ -299,9 +309,13 @@ export function makeWorld(host:HTMLElement) {
     }
   }
 
-  batchStatic(scene,new Set([homeRoof,cafeRoof]));
+  batchStatic(scene,new Set([homeRoof,cafeRoof,...roadside.keys()]));
   batchStatic(homeRoof,new Set());
   batchStatic(cafeRoof,new Set());
+  const occluders=[...roadside].flatMap(([group,bounds])=>{
+    const material=batchStatic(group,new Set());
+    return material ? [{bounds,material}] : [];
+  });
   const people=new Map<string,Point>();
   const others=citizens.map((c,i)=>{
     const actor=person(c.color,c.skin,i+1);scene.add(actor.group);
@@ -310,6 +324,7 @@ export function makeWorld(host:HTMLElement) {
   });
   let player=person(backgrounds.local.outfit,0xa87150,0);scene.add(player.group);player.group.visible=false;
   const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3();
+  const sightline=new T.Ray(), propHit=new T.Vector3();
   let angle=0, cameraReady=false, previousRoom=0;
   function blocked(x:number,z:number,r:number,y=0) {
     return solids.some(s=>y<s.h && x+r>s.x0 && x-r<s.x1 && z+r>s.z0 && z-r<s.z1);
@@ -328,6 +343,20 @@ export function makeWorld(host:HTMLElement) {
     player.animate(s.position.x,s.position.z,0,false,0);
     for(const npc of others) Object.assign(npc.p,routine(npc.c,s.time).target);
     cameraReady=false;
+  }
+  function updateRoadsideOcclusion() {
+    const distanceSquared=sightline.direction.subVectors(camera.position,target).lengthSq();
+    sightline.origin.copy(target);
+    sightline.direction.normalize();
+    for(const {bounds,material} of occluders) {
+      const occludes=bounds.some(b=>b.containsPoint(target)||
+        (sightline.intersectBox(b,propHit)!==null && target.distanceToSquared(propHit)<distanceSquared));
+      if(material.transparent===occludes) continue;
+      material.transparent=occludes;
+      material.depthWrite=!occludes;
+      material.opacity=occludes?0.18:1;
+      material.needsUpdate=true;
+    }
   }
   function update(s:PlayerView,walk:Point,yaw:number,pitch:number,dt:number,now:number,talking:string|null) {
     const p={...s.position};
@@ -380,6 +409,7 @@ export function makeWorld(host:HTMLElement) {
     if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
     else camera.position.copy(desired);
     camera.position.lerp(target,1-cameraClearance(camera.position));
+    updateRoadsideOcclusion();
     cameraReady=true;previousRoom=room;camera.lookAt(target);
     return p;
   }
