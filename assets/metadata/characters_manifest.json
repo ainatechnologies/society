@@ -1,0 +1,74 @@
+[
+  {
+    "id": "citizen_shalwar_kameez",
+    "name": "Citizen - Shalwar Kameez",
+    "category": "character",
+    "blendSource": "assets/blender/characters/citizen_showcase.blend",
+    "glbExport": "assets/exports/characters/citizen_shalwar_kameez.glb",
+    "fbxExport": "assets/exports/characters/citizen_shalwar_kameez.fbx",
+    "dimensionsMeters": {
+      "width": 0.906,
+      "depth": 0.417,
+      "height": 1.745
+    },
+    "triangleCount": 24160,
+    "hasCollision": false,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:38:42Z"
+  },
+  {
+    "id": "citizen_smart_casual",
+    "name": "Citizen - Smart Casual",
+    "category": "character",
+    "blendSource": "assets/blender/characters/citizen_showcase.blend",
+    "glbExport": "assets/exports/characters/citizen_smart_casual.glb",
+    "fbxExport": "assets/exports/characters/citizen_smart_casual.fbx",
+    "dimensionsMeters": {
+      "width": 0.906,
+      "depth": 0.377,
+      "height": 1.745
+    },
+    "triangleCount": 22816,
+    "hasCollision": false,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:38:42Z"
+  },
+  {
+    "id": "citizen_workshop_workwear",
+    "name": "Citizen - Workshop Workwear",
+    "category": "character",
+    "blendSource": "assets/blender/characters/citizen_showcase.blend",
+    "glbExport": "assets/exports/characters/citizen_workshop_workwear.glb",
+    "fbxExport": "assets/exports/characters/citizen_workshop_workwear.fbx",
+    "dimensionsMeters": {
+      "width": 0.906,
+      "depth": 0.376,
+      "height": 1.745
+    },
+    "triangleCount": 23484,
+    "hasCollision": false,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:38:42Z"
+  },
+  {
+    "id": "citizen_formal_jacket",
+    "name": "Citizen - Formal Jacket",
+    "category": "character",
+    "blendSource": "assets/blender/characters/citizen_showcase.blend",
+    "glbExport": "assets/exports/characters/citizen_formal_jacket.glb",
+    "fbxExport": "assets/exports/characters/citizen_formal_jacket.fbx",
+    "dimensionsMeters": {
+      "width": 0.906,
+      "depth": 0.375,
+      "height": 1.745
+    },
+    "triangleCount": 24912,
+    "hasCollision": false,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:38:42Z"
+  }
+]

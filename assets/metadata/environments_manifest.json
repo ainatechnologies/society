@@ -1,0 +1,999 @@
+[
+  {
+    "id": "bldg_home_01",
+    "name": "Tariq Family Courtyard House",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_home_01.blend",
+    "glbExport": "assets/exports/environments/bldg_home_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_home_01.fbx",
+    "dimensionsMeters": {
+      "width": 12.0,
+      "depth": 10.0,
+      "height": 7.2
+    },
+    "triangleCount": 50352,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_home_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 12.62,
+      "depth": 10.34,
+      "height": 8.75
+    },
+    "bboxMin": [
+      -6.31,
+      -5.12,
+      -0.35
+    ],
+    "bboxMax": [
+      6.31,
+      5.223,
+      8.4
+    ],
+    "materials": [
+      "brass",
+      "brick_old",
+      "brick_red",
+      "canvas_tan",
+      "cloth_a",
+      "cloth_b",
+      "cloth_c",
+      "concrete_dark",
+      "concrete_grey",
+      "glass_clear",
+      "interior_dim",
+      "interior_floor",
+      "interior_glow",
+      "leaf",
+      "light_warm",
+      "paving",
+      "plaster_ochre",
+      "plaster_terracotta",
+      "plastic_black",
+      "plastic_white",
+      "rubber",
+      "sandstone",
+      "shutter_blue",
+      "shutter_green",
+      "steel_dark",
+      "steel_grey",
+      "wood_dark",
+      "wood_door",
+      "wood_teak"
+    ],
+    "lights": [
+      {
+        "name": "veranda_lantern",
+        "loc": [
+          0.0,
+          -4.3,
+          2.7
+        ],
+        "energyW": 90
+      },
+      {
+        "name": "room_ground",
+        "loc": [
+          0.0,
+          -1.2,
+          2.6
+        ],
+        "energyW": 260
+      },
+      {
+        "name": "room_upper",
+        "loc": [
+          0.0,
+          -1.2,
+          6.0
+        ],
+        "energyW": 220
+      }
+    ],
+    "contractPosition": {
+      "x": -28.0,
+      "y": 0.0,
+      "z": -18.0
+    },
+    "rotationY": 0.0,
+    "assetPath": "environments/bldg_home_01.glb",
+    "doorPosition": {
+      "x": -28.0,
+      "y": 0.0,
+      "z": -12.5
+    },
+    "interiorSpawn": {
+      "x": -28.0,
+      "y": 0.1,
+      "z": -16.0
+    },
+    "meshObjects": 29,
+    "fileBytes": {
+      "glb": 17167068,
+      "fbx": 992348,
+      "blend": 15201567
+    }
+  },
+  {
+    "id": "bldg_workshop_01",
+    "name": "Rafiq's Mechanical Workshop",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_workshop_01.blend",
+    "glbExport": "assets/exports/environments/bldg_workshop_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_workshop_01.fbx",
+    "dimensionsMeters": {
+      "width": 12.0,
+      "depth": 9.0,
+      "height": 5.5
+    },
+    "triangleCount": 18248,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_workshop_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 12.8,
+      "depth": 15.1,
+      "height": 7.33
+    },
+    "bboxMin": [
+      -6.4,
+      -10.5,
+      -0.35
+    ],
+    "bboxMax": [
+      6.4,
+      4.6,
+      6.98
+    ],
+    "materials": [
+      "brass",
+      "brick_old",
+      "brick_red",
+      "concrete_dark",
+      "concrete_grey",
+      "concrete_oil",
+      "glass_clear",
+      "light_cool",
+      "light_warm",
+      "paint_black",
+      "paint_blue",
+      "paint_red",
+      "plaster_white",
+      "plastic_black",
+      "rubber",
+      "shutter_slats",
+      "steel_blue",
+      "steel_dark",
+      "steel_green",
+      "steel_grey",
+      "steel_red",
+      "tin_rust",
+      "wood_dark",
+      "wood_planks"
+    ],
+    "lights": [
+      {
+        "name": "bay_light",
+        "loc": [
+          -2.0,
+          -2.8,
+          3.4
+        ],
+        "energyW": 520
+      },
+      {
+        "name": "droplight",
+        "loc": [
+          -3.3,
+          -3.2,
+          3.1
+        ],
+        "energyW": 160
+      }
+    ],
+    "contractPosition": {
+      "x": -10.0,
+      "y": 0.0,
+      "z": -18.0
+    },
+    "rotationY": 0.0,
+    "assetPath": "environments/bldg_workshop_01.glb",
+    "doorPosition": {
+      "x": -10.0,
+      "y": 0.0,
+      "z": -13.0
+    },
+    "interiorSpawn": {
+      "x": -10.0,
+      "y": 0.1,
+      "z": -16.0
+    },
+    "meshObjects": 24,
+    "fileBytes": {
+      "glb": 14480468,
+      "fbx": 492076,
+      "blend": 21646909
+    }
+  },
+  {
+    "id": "bldg_cafe_01",
+    "name": "Qissa Khwani Chai Khana",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_cafe_01.blend",
+    "glbExport": "assets/exports/environments/bldg_cafe_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_cafe_01.fbx",
+    "dimensionsMeters": {
+      "width": 11.0,
+      "depth": 9.0,
+      "height": 6.0
+    },
+    "triangleCount": 16170,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_cafe_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 11.29,
+      "depth": 11.02,
+      "height": 7.53
+    },
+    "bboxMin": [
+      -5.62,
+      -6.4,
+      -0.35
+    ],
+    "bboxMax": [
+      5.665,
+      4.62,
+      7.18
+    ],
+    "materials": [
+      "awning_red",
+      "brass",
+      "brick_old",
+      "brick_red",
+      "concrete_grey",
+      "glass_chai",
+      "glass_clear",
+      "granite",
+      "interior_dim",
+      "interior_floor",
+      "interior_glow",
+      "light_warm",
+      "paint_yellow",
+      "paving",
+      "plaster_cream",
+      "plastic_black",
+      "plastic_white",
+      "rubber",
+      "sandstone",
+      "shutter_green",
+      "steel_dark",
+      "steel_grey",
+      "steel_red",
+      "wood_dark",
+      "wood_door",
+      "wood_planks",
+      "wood_teak"
+    ],
+    "lights": [
+      {
+        "name": "awning_pendants_a",
+        "loc": [
+          -2.1,
+          -5.45,
+          2.5
+        ],
+        "energyW": 80
+      },
+      {
+        "name": "awning_pendants_b",
+        "loc": [
+          2.1,
+          -5.45,
+          2.5
+        ],
+        "energyW": 80
+      },
+      {
+        "name": "counter",
+        "loc": [
+          -3.4,
+          -3.1,
+          2.4
+        ],
+        "energyW": 260
+      },
+      {
+        "name": "room",
+        "loc": [
+          2.5,
+          -1.5,
+          2.8
+        ],
+        "energyW": 280
+      }
+    ],
+    "contractPosition": {
+      "x": 10.0,
+      "y": 0.0,
+      "z": -16.0
+    },
+    "rotationY": 0.0,
+    "assetPath": "environments/bldg_cafe_01.glb",
+    "doorPosition": {
+      "x": 10.0,
+      "y": 0.0,
+      "z": -11.0
+    },
+    "interiorSpawn": {
+      "x": 10.0,
+      "y": 0.1,
+      "z": -14.5
+    },
+    "meshObjects": 27,
+    "fileBytes": {
+      "glb": 13692108,
+      "fbx": 436620,
+      "blend": 23863186
+    }
+  },
+  {
+    "id": "bldg_market_01",
+    "name": "Al-Mizan General Store & Market",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_market_01.blend",
+    "glbExport": "assets/exports/environments/bldg_market_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_market_01.fbx",
+    "dimensionsMeters": {
+      "width": 12.0,
+      "depth": 9.0,
+      "height": 5.8
+    },
+    "triangleCount": 22134,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_market_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 12.4,
+      "depth": 11.65,
+      "height": 7.23
+    },
+    "bboxMin": [
+      -6.2,
+      -7.048,
+      -0.35
+    ],
+    "bboxMax": [
+      6.2,
+      4.6,
+      6.88
+    ],
+    "materials": [
+      "brass",
+      "brick_old",
+      "brick_red",
+      "canvas_blue",
+      "canvas_tan",
+      "cardboard",
+      "concrete_grey",
+      "glass_clear",
+      "granite",
+      "interior_glow",
+      "paint_blue",
+      "paint_red",
+      "paint_white",
+      "paint_yellow",
+      "paper",
+      "paving",
+      "plaster_cream",
+      "plaster_teal",
+      "plastic_black",
+      "plastic_white",
+      "produce_green",
+      "produce_onion",
+      "produce_orange",
+      "produce_potato",
+      "produce_tomato",
+      "sandstone",
+      "spice_chili",
+      "spice_turmeric",
+      "steel_dark",
+      "steel_grey",
+      "wood_dark",
+      "wood_planks"
+    ],
+    "lights": [
+      {
+        "name": "store_left",
+        "loc": [
+          -3.0,
+          -1.0,
+          2.9
+        ],
+        "energyW": 300
+      },
+      {
+        "name": "store_right",
+        "loc": [
+          3.0,
+          -1.0,
+          2.9
+        ],
+        "energyW": 300
+      },
+      {
+        "name": "awning_glow",
+        "loc": [
+          0.0,
+          -5.8,
+          2.9
+        ],
+        "energyW": 90
+      }
+    ],
+    "contractPosition": {
+      "x": 28.0,
+      "y": 0.0,
+      "z": -16.0
+    },
+    "rotationY": 0.0,
+    "assetPath": "environments/bldg_market_01.glb",
+    "doorPosition": {
+      "x": 28.0,
+      "y": 0.0,
+      "z": -11.0
+    },
+    "interiorSpawn": {
+      "x": 28.0,
+      "y": 0.1,
+      "z": -14.5
+    },
+    "meshObjects": 32,
+    "fileBytes": {
+      "glb": 12861120,
+      "fbx": 641852,
+      "blend": 25696049
+    }
+  },
+  {
+    "id": "bldg_municipal_01",
+    "name": "K-4 Municipal & Land Registry Office",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_municipal_01.blend",
+    "glbExport": "assets/exports/environments/bldg_municipal_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_municipal_01.fbx",
+    "dimensionsMeters": {
+      "width": 16.0,
+      "depth": 11.0,
+      "height": 8.5
+    },
+    "triangleCount": 22540,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_municipal_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 16.56,
+      "depth": 13.51,
+      "height": 10.28
+    },
+    "bboxMin": [
+      -8.28,
+      -7.731,
+      -0.4
+    ],
+    "bboxMax": [
+      8.28,
+      5.78,
+      9.88
+    ],
+    "materials": [
+      "brass",
+      "concrete_arch",
+      "concrete_grey",
+      "flag_green",
+      "glass_clear",
+      "granite",
+      "interior_dim",
+      "interior_glow",
+      "paint_black",
+      "paint_red",
+      "paint_white",
+      "paper",
+      "paving",
+      "plaster_cream",
+      "plastic_black",
+      "plastic_white",
+      "sandstone",
+      "sandstone_pale",
+      "steel_dark",
+      "steel_grey",
+      "wood_dark"
+    ],
+    "lights": [
+      {
+        "name": "hall_a",
+        "loc": [
+          -3.5,
+          0.0,
+          4.5
+        ],
+        "energyW": 700
+      },
+      {
+        "name": "hall_b",
+        "loc": [
+          3.5,
+          0.0,
+          4.5
+        ],
+        "energyW": 700
+      },
+      {
+        "name": "portico",
+        "loc": [
+          0.0,
+          -4.0,
+          5.6
+        ],
+        "energyW": 260
+      }
+    ],
+    "contractPosition": {
+      "x": 18.0,
+      "y": 0.0,
+      "z": 18.0
+    },
+    "rotationY": 3.141592653589793,
+    "assetPath": "environments/bldg_municipal_01.glb",
+    "doorPosition": {
+      "x": 18.0,
+      "y": 0.0,
+      "z": 12.0
+    },
+    "interiorSpawn": {
+      "x": 18.0,
+      "y": 0.1,
+      "z": 16.0
+    },
+    "meshObjects": 21,
+    "fileBytes": {
+      "glb": 9418188,
+      "fbx": 549420,
+      "blend": 27330125
+    }
+  },
+  {
+    "id": "bldg_tech_hub_01",
+    "name": "Margalla Commerce & Tech House",
+    "category": "environment",
+    "blendSource": "assets/blender/environments/bldg_tech_hub_01.blend",
+    "glbExport": "assets/exports/environments/bldg_tech_hub_01.glb",
+    "fbxExport": "assets/exports/environments/bldg_tech_hub_01.fbx",
+    "dimensionsMeters": {
+      "width": 15.0,
+      "depth": 11.0,
+      "height": 10.0
+    },
+    "triangleCount": 9816,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/bldg_tech_hub_01_preview.png",
+    "measuredBoundsMeters": {
+      "width": 15.4,
+      "depth": 13.74,
+      "height": 13.25
+    },
+    "bboxMin": [
+      -7.7,
+      -8.14,
+      -0.35
+    ],
+    "bboxMax": [
+      7.7,
+      5.6,
+      12.9
+    ],
+    "materials": [
+      "cloth_b",
+      "concrete_arch",
+      "concrete_dark",
+      "concrete_grey",
+      "glass_clear",
+      "glass_dark",
+      "granite",
+      "interior_dim",
+      "interior_glow_cool",
+      "light_led",
+      "light_warm",
+      "paving",
+      "plaster_white",
+      "plastic_black",
+      "plastic_white",
+      "sandstone",
+      "sandstone_pale",
+      "screen_glow",
+      "steel_dark",
+      "steel_grey",
+      "wood_dark",
+      "wood_planks"
+    ],
+    "lights": [
+      {
+        "name": "floor_3.0",
+        "loc": [
+          0.0,
+          0.0,
+          3.0
+        ],
+        "energyW": 900
+      },
+      {
+        "name": "floor_6.2",
+        "loc": [
+          0.0,
+          0.0,
+          6.2
+        ],
+        "energyW": 700
+      },
+      {
+        "name": "floor_9.2",
+        "loc": [
+          0.0,
+          0.0,
+          9.2
+        ],
+        "energyW": 700
+      },
+      {
+        "name": "canopy",
+        "loc": [
+          0.0,
+          -6.7,
+          3.0
+        ],
+        "energyW": 120
+      }
+    ],
+    "contractPosition": {
+      "x": -16.0,
+      "y": 0.0,
+      "z": 18.0
+    },
+    "rotationY": 3.141592653589793,
+    "assetPath": "environments/bldg_tech_hub_01.glb",
+    "doorPosition": {
+      "x": -16.0,
+      "y": 0.0,
+      "z": 12.0
+    },
+    "interiorSpawn": {
+      "x": -16.0,
+      "y": 0.1,
+      "z": 16.0
+    },
+    "meshObjects": 22,
+    "fileBytes": {
+      "glb": 9756728,
+      "fbx": 297020,
+      "blend": 27128462
+    }
+  },
+  {
+    "id": "prop_streetlamp",
+    "name": "prop_streetlamp",
+    "category": "prop",
+    "blendSource": "assets/blender/environments/props/prop_streetlamp.blend",
+    "glbExport": "assets/exports/props/prop_streetlamp.glb",
+    "fbxExport": "assets/exports/props/prop_streetlamp.fbx",
+    "dimensionsMeters": {
+      "width": 2.308,
+      "depth": 0.6,
+      "height": 7.026
+    },
+    "triangleCount": 1952,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/prop_streetlamp_preview.png",
+    "measuredBoundsMeters": {
+      "width": 2.308,
+      "depth": 0.6,
+      "height": 7.026
+    },
+    "bboxMin": [
+      -0.3,
+      -0.3,
+      0.0
+    ],
+    "bboxMax": [
+      2.008,
+      0.3,
+      7.026
+    ],
+    "materials": [
+      "iron_cast",
+      "light_sodium",
+      "steel_dark",
+      "steel_grey"
+    ],
+    "lights": [
+      {
+        "name": "lamp",
+        "loc": [
+          1.55,
+          0,
+          6.7
+        ],
+        "energyW": 900
+      }
+    ],
+    "assetPath": "props/prop_streetlamp.glb",
+    "meshObjects": 4,
+    "fileBytes": {
+      "glb": 2489684,
+      "fbx": 73164,
+      "blend": 27554834
+    }
+  },
+  {
+    "id": "prop_tree_margalla",
+    "name": "prop_tree_margalla",
+    "category": "prop",
+    "blendSource": "assets/blender/environments/props/prop_tree_margalla.blend",
+    "glbExport": "assets/exports/props/prop_tree_margalla.glb",
+    "fbxExport": "assets/exports/props/prop_tree_margalla.fbx",
+    "dimensionsMeters": {
+      "width": 11.583,
+      "depth": 10.382,
+      "height": 10.33
+    },
+    "triangleCount": 59112,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/prop_tree_margalla_preview.png",
+    "measuredBoundsMeters": {
+      "width": 11.583,
+      "depth": 10.382,
+      "height": 10.33
+    },
+    "bboxMin": [
+      -5.827,
+      -4.471,
+      -0.118
+    ],
+    "bboxMax": [
+      5.756,
+      5.911,
+      10.212
+    ],
+    "materials": [
+      "bark",
+      "leaf",
+      "leaf_dry"
+    ],
+    "lights": [],
+    "assetPath": "props/prop_tree_margalla.glb",
+    "meshObjects": 3,
+    "fileBytes": {
+      "glb": 4670796,
+      "fbx": 2471468,
+      "blend": 30403247
+    }
+  },
+  {
+    "id": "prop_bench",
+    "name": "prop_bench",
+    "category": "prop",
+    "blendSource": "assets/blender/environments/props/prop_bench.blend",
+    "glbExport": "assets/exports/props/prop_bench.glb",
+    "fbxExport": "assets/exports/props/prop_bench.fbx",
+    "dimensionsMeters": {
+      "width": 1.72,
+      "depth": 0.681,
+      "height": 0.887
+    },
+    "triangleCount": 1332,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/prop_bench_preview.png",
+    "measuredBoundsMeters": {
+      "width": 1.72,
+      "depth": 0.681,
+      "height": 0.887
+    },
+    "bboxMin": [
+      -0.86,
+      -0.324,
+      -0.001
+    ],
+    "bboxMax": [
+      0.86,
+      0.357,
+      0.886
+    ],
+    "materials": [
+      "brass",
+      "iron_cast",
+      "wood_teak"
+    ],
+    "lights": [],
+    "assetPath": "props/prop_bench.glb",
+    "meshObjects": 3,
+    "fileBytes": {
+      "glb": 1589844,
+      "fbx": 55852,
+      "blend": 28606439
+    }
+  },
+  {
+    "id": "prop_rickshaw",
+    "name": "prop_rickshaw",
+    "category": "prop",
+    "blendSource": "assets/blender/environments/props/prop_rickshaw.blend",
+    "glbExport": "assets/exports/props/prop_rickshaw.glb",
+    "fbxExport": "assets/exports/props/prop_rickshaw.fbx",
+    "dimensionsMeters": {
+      "width": 1.52,
+      "depth": 2.676,
+      "height": 1.749
+    },
+    "triangleCount": 5800,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/prop_rickshaw_preview.png",
+    "measuredBoundsMeters": {
+      "width": 1.52,
+      "depth": 2.676,
+      "height": 1.749
+    },
+    "bboxMin": [
+      -0.76,
+      -1.137,
+      0.0
+    ],
+    "bboxMax": [
+      0.76,
+      1.539,
+      1.749
+    ],
+    "materials": [
+      "glass_clear",
+      "light_warm",
+      "paint_black",
+      "paint_red",
+      "paint_yellow",
+      "rubber",
+      "steel_dark",
+      "steel_green",
+      "steel_grey",
+      "steel_yellow",
+      "tread",
+      "vinyl_black"
+    ],
+    "lights": [
+      {
+        "name": "headlight",
+        "loc": [
+          0,
+          1.1,
+          0.62
+        ],
+        "energyW": 30
+      }
+    ],
+    "assetPath": "props/prop_rickshaw.glb",
+    "meshObjects": 12,
+    "fileBytes": {
+      "glb": 5054540,
+      "fbx": 186508,
+      "blend": 30241126
+    }
+  },
+  {
+    "id": "prop_cafe_table",
+    "name": "prop_cafe_table",
+    "category": "prop",
+    "blendSource": "assets/blender/environments/props/prop_cafe_table.blend",
+    "glbExport": "assets/exports/props/prop_cafe_table.glb",
+    "fbxExport": "assets/exports/props/prop_cafe_table.fbx",
+    "dimensionsMeters": {
+      "width": 0.83,
+      "depth": 1.744,
+      "height": 1.051
+    },
+    "triangleCount": 2820,
+    "hasCollision": true,
+    "hasLods": false,
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "previewRender": "assets/exports/renders/prop_cafe_table_preview.png",
+    "measuredBoundsMeters": {
+      "width": 0.83,
+      "depth": 1.744,
+      "height": 1.051
+    },
+    "bboxMin": [
+      -0.415,
+      -0.872,
+      -0.016
+    ],
+    "bboxMax": [
+      0.415,
+      0.872,
+      1.035
+    ],
+    "materials": [
+      "brass",
+      "ceramic_white",
+      "chai_liquid",
+      "iron_cast",
+      "paper",
+      "wood_teak"
+    ],
+    "lights": [],
+    "assetPath": "props/prop_cafe_table.glb",
+    "meshObjects": 6,
+    "fileBytes": {
+      "glb": 1631988,
+      "fbx": 95948,
+      "blend": 30183078
+    }
+  },
+  {
+    "id": "nahrabad_k4_master",
+    "name": "Sector K-4 master scene (Chawk Street, golden hour)",
+    "category": "scene",
+    "blendSource": "assets/blender/environments/nahrabad_k4_master.blend",
+    "glbExport": null,
+    "fbxExport": null,
+    "previewRender": "assets/exports/renders/nahrabad_k4_master_gpu.png",
+    "license": "CC0-Original-SOCIETY",
+    "generatedAt": "2026-12-13T18:22:28Z",
+    "hasCollision": false,
+    "hasLods": false,
+    "sky_type": "MULTIPLE_SCATTERING",
+    "lamps": 26,
+    "trees": 25,
+    "objects": 4278,
+    "buildSeconds": 24.2,
+    "file": {
+      "path": "assets/blender/environments/nahrabad_k4_master.blend",
+      "bytes": 44205863
+    },
+    "savedWithBlender": "4.3 (Modal-compatible; also opens in 5.x)",
+    "camera": "K4_Cinema_35mm (35 mm, f/5.6) looking +X down Chawk Street toward the Margalla foothills",
+    "render": {
+      "engine": "CYCLES",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "cloudCommand": ".venv/bin/modal run infrastructure/modal_worker.py --task render --blend-path assets/blender/environments/nahrabad_k4_master.blend --samples 64"
+    },
+    "blender53Copy": {
+      "path": "assets/blender/environments/nahrabad_k4_master_b53.blend",
+      "bytes": 44182754
+    },
+    "notes": []
+  }
+]

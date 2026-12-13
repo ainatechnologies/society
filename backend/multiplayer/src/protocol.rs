@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
+use society_sim::citizens::{Ambition, Sex};
 use uuid::Uuid;
 
 use crate::engine::{CitizenId, Command, CommandError, EngineView, Outcome};
 
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;
 pub const MAX_CLIENT_FRAME: usize = 4 * 1024;
 pub const MAX_SERVER_FRAME: usize = 256 * 1024;
 pub const WORLD_EDGE: i32 = 1_000;
@@ -16,12 +17,24 @@ pub enum ClientMessage {
         version: u16,
         world: Option<String>,
         resume_token: Option<Uuid>,
+        guest: Option<GuestJoin>,
     },
     Act {
         request_id: Uuid,
         intent: Intent,
     },
     Ping,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestJoin {
+    pub credential: Uuid,
+    pub given_name: String,
+    pub family_name: String,
+    pub sex: Sex,
+    pub age_years: u32,
+    pub ambition: Ambition,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +72,7 @@ pub enum ErrorCode {
     AlreadyJoined,
     UnknownWorld,
     InvalidSession,
+    SessionExpired,
     WorldFull,
     WorldUnavailable,
     ServerBusy,
@@ -69,7 +83,6 @@ pub enum ErrorCode {
     OutOfBounds,
     ForbiddenCommand,
     RequestConflict,
-    RequestLimit,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

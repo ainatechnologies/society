@@ -24,8 +24,9 @@ on the world's authoritative worker. On open, it validates the stored
 - **Lost welcome:** build welcome and server-pushed views with
   `session_snapshot`, not `citizen_view` or `household_view`. Only call the
   confirming APIs with a token presented by the client. The previous resume or
-  bound guest credential stays usable for join only until the client
-  authenticates with the current token or presents it on a subsequent join.
+  bound guest credential stays usable for join until its retry deadline or
+  until the client authenticates with the current token or presents it on a
+  subsequent join, whichever comes first.
   Retrying with the previous credential replaces the unconfirmed session token
   for the same citizen, even across restart. Replace that citizen's connection
   lease and discard messages and disconnects from superseded leases. Server-side
@@ -44,7 +45,8 @@ on the world's authoritative worker. On open, it validates the stored
   from the session, rejects network attempts to create characters or change
   presence, and checkpoints an accepted command before returning. Map
   `LifecycleError::Command` to gameplay rejections and
-  `LifecycleError::Store(StoreError::InvalidSession)` to a session rejection,
+  `LifecycleError::Store(StoreError::InvalidSession | StoreError::SessionExpired)`
+  to a session rejection,
   and `LifecycleError::RequestConflict` to a request-ID conflict;
   other storage and save errors are server failures. Serialize
   `ExecutedCommand::outcome` and use `gift_transaction` for the multiplayer
@@ -77,8 +79,29 @@ database as a unit to retain save and identity together.
 
 Deliver tokens only over authenticated encrypted transport. The store persists
 token fingerprints, rotates tokens on reconnect, and rejects duplicate active
-sessions. A fresh authenticated login supersedes the previous resume token.
-Token expiry and external revocation are not implemented.
+sessions. A fresh verified login can supersede an expired session and resumes
+the same citizen, even if the old connection has not yet been cleaned up.
+
+Session deadlines are absolute Unix timestamps, not engine time. Verified
+logins and confirmed tokens last **30 days** from issuance or first confirmation,
+respectively; normal use does not extend the deadline. An unconfirmed join
+token lasts **24 hours** from issuance, including after a retry. The previous
+credential's retry deadline is set once per rotation: **24 hours**, capped at
+the previous token's original expiry for resume credentials. Retrying doesn't
+move that deadline. Near the end of a resume token's life, recovery from a
+lost welcome therefore only works for the remaining time on that token. The
+five-minute enrollment deadline applies only to an unused guest credential;
+once redeemed, it follows the 24-hour retry policy. Expiry does not delete
+the citizen, but guests without a valid token or retry credential have no
+account-based recovery path.
+
+`PersistentWorld::open_with_session_policy` accepts custom positive lifetimes
+and an injected wall clock; `open` uses system time. Deadlines survive restart.
+On upgrade from schema v4, existing credentials receive their applicable
+lifetime starting at migration. Handle expiry from reads or actions by closing
+the transport lease and calling `disconnect` with its token; this server-side
+cleanup works after expiry and does not confirm the expired token. External
+revocation is not implemented.
 
 The integration suite includes both SQLite-only tests and restart tests against
 the real engine, including a deterministic continuation comparison.

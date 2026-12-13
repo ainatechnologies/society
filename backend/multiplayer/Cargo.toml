@@ -9,14 +9,23 @@ publish = false
 name = "multiplayer"
 path = "../../tests/multiplayer/server.rs"
 
+# The crash test spawns a process; fork can retain other tests' flock descriptors until exec.
+[[test]]
+name = "multiplayer_crash"
+path = "../../tests/multiplayer/crash.rs"
+
 [dependencies]
 futures-util = { version = "0.3", features = ["sink"] }
-fs2 = "0.4"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
+society-identity = { path = "../identity" }
+society-persistence = { path = "../persistence" }
 society-sim = { path = "../../simulation" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time", "io-util"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.31", features = ["bundled"] }

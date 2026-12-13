@@ -1,0 +1,10 @@
+{
+  "name": "SOCIETY — The First Day",
+  "short_name": "The First Day",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102521",
+  "theme_color": "#102521",
+  "icons": [{ "src": "icon.png", "type": "image/png", "sizes": "512x512", "purpose": "any" }]
+}

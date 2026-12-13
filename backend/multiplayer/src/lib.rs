@@ -10,16 +10,12 @@ use std::{
     future::Future,
     io,
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use tokio::{net::TcpListener, sync::mpsc, task::JoinSet};
 
-use crate::{
-    engine::EngineFactory,
-    room::{Room, WorkerHandle},
-    simulation::simulation_engine,
-};
+use crate::room::{Room, WorkerHandle};
 
 pub const DEFAULT_WORLD: &str = "Nahrabad";
 const MAX_CONNECTIONS: usize = 128;
@@ -39,15 +35,6 @@ impl Server {
         directory: PathBuf,
         additional_worlds: Vec<String>,
     ) -> Result<Self, BoxError> {
-        Self::bind_with_engine(addr, directory, additional_worlds, simulation_engine).await
-    }
-
-    pub async fn bind_with_engine(
-        addr: SocketAddr,
-        directory: PathBuf,
-        additional_worlds: Vec<String>,
-        factory: EngineFactory,
-    ) -> Result<Self, BoxError> {
         let mut names = BTreeSet::from([DEFAULT_WORLD.to_owned()]);
         for name in additional_worlds {
             if !valid_name(&name) || !names.insert(name.clone()) {
@@ -64,7 +51,7 @@ impl Server {
             let mut registry = BTreeMap::new();
             let mut workers = Vec::new();
             for name in names {
-                match Room::start(&directory.join(&name), &name, factory, failed.clone()) {
+                match Room::start(&directory.join(&name), &name, failed.clone()) {
                     Ok((room, worker)) => {
                         registry.insert(name, room);
                         workers.push(worker);
@@ -85,6 +72,15 @@ impl Server {
             workers,
             worker_failed,
         })
+    }
+
+    /// Issue a short-lived guest credential for an offline world, from a trusted operator.
+    pub fn issue_guest(directory: &Path, world: &str) -> Result<String, BoxError> {
+        if !valid_name(world) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid world name").into());
+        }
+        let mut world = simulation::open(&directory.join(world), world)?;
+        Ok(world.issue_guest_credential(simulation::now()?)?.expose())
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
