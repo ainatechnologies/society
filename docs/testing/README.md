@@ -18,20 +18,21 @@ rejected commands leave state untouched, founding/hiring/lay-off, online vs offl
 
 | Run | Days | Final pop | Employed | Unemp. | Businesses | Hungry (day) | Invariant violations | Speed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| baseline seed 1, 1,000 citizens | 3,600 | 1,000 | 638 | 2.1% | 41 | 119 | 0 | 4,399 ticks/s |
-| recession seed 2 | 720 | 1,000 | 246 | 58.6% | 32 | 222 | 0 | 5,449 ticks/s |
-| shortage seed 2 | 720 | 1,000 | 78 | 87.4% | 11 | 4,769 | 0 | 4,637 ticks/s |
-| cash-flood seed 2 | 720 | 1,000 | 556 | 0.0% | 36 | 70 | 0 | 5,076 ticks/s |
-| low-population seed 2, 60 citizens | 720 | 60 | 35 | 0.0% | 8 | 0 | 0 | 138,007 ticks/s |
-| baseline seed 3, 5,000 citizens | 360 | 5,000 | 2,654 | 6.2% | 155 | 185 | 0 | 745 ticks/s (3.7M citizen-hours/s) |
+| baseline seed 1, 1,000 citizens | 3,600 | 1,000 | 650 | 0.0% | 62 | 49 | 0 | 4,342 ticks/s |
+| recession seed 2 | 720 | 1,000 | 339 | 41.7% | 46 | 197 | 0 | 5,537 ticks/s |
+| shortage seed 2 | 720 | 1,000 | 124 | 79.7% | 44 | 3,036 | 0 | 4,430 ticks/s |
+| cash-flood seed 2 | 720 | 1,000 | 563 | 0.0% | 58 | 84 | 0 | 5,286 ticks/s |
+| low-population seed 2, 60 citizens | 720 | 60 | 31 | 8.8% | 8 | 0 | 0 | 144,377 ticks/s |
+| baseline seed 3, 5,000 citizens | 360 | 5,000 | 2,640 | 6.4% | 173 | 335 | 0 | 793 ticks/s (4.0M citizen-hours/s) |
 
-Every run's final save round-tripped to an identical state hash. 10-year save: 16.4 MB.
+Every run's final save round-tripped to an identical state hash. 10-year save: 16.9 MB.
 
 Findings for the economy and citizens workstreams:
-- Baseline money in the settlement grows fast for 3 years then plateaus (21.9M SKA year 1 → 42.5M year 10).
-  The municipal reserve peaks at 5.6M (year 3) then falls each year to 3.2M at year 10 with tax at its 5% floor.
-- Recession drains the municipal treasury to 0 by year 2 with tax at its 25% cap.
-- Shortage (farm productivity cut) collapses the settlement: 87% unemployment and widespread hunger. No
-  recovery mechanism (food aid, price controls, farm re-entry) exists yet.
+- Baseline money in the settlement grows for about 3 years then plateaus (23.6M SKA year 1, 41.9M year 10).
+  The municipal reserve falls from 3.7M (year 1) to 1.5M (year 10) with tax at its 5% floor: public works and
+  pensions outspend revenue, so the treasury would run dry in a longer run.
+- Recession lifts unemployment to about 42% and income tax to 15%.
+- Shortage (farm productivity cut) collapses the settlement: 80% unemployment, an empty treasury and widespread
+  hunger. No recovery mechanism (food aid, price controls, farm re-entry) exists yet.
 - Hunger is concentrated in single-person elderly households and children overnight.
 - Population is fixed: no births, deaths or migration yet.
