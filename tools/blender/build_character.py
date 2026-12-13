@@ -19,6 +19,8 @@ from mathutils.kdtree import KDTree
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "characters"
 ARCHIVE = ROOT / "source" / "makehuman-cc0.zip"
 TAU = math.tau
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from character_textures import bake_skin, groom_maps
 
 
 def obj_data(data):
@@ -186,68 +188,31 @@ def point_gauss(x, center, width):
     return math.exp(-((x - center) / width) ** 2)
 
 
-def skin_surface(skin):
+def skin_surface(skin, maps):
     nodes = skin.node_tree.nodes
     links = skin.node_tree.links
     shader = nodes.get("Principled BSDF")
     shader.inputs["Roughness"].default_value = .57
     shader.inputs["Specular IOR Level"].default_value = .31
-    shader.inputs["Subsurface Weight"].default_value = .20
     shader.inputs["Subsurface Radius"].default_value = (1, .42, .24)
-    shader.inputs["Subsurface Scale"].default_value = .007
-    coords = nodes.new("ShaderNodeTexCoord").outputs["Object"]
-
-    def texture(kind, label, scale):
-        node = nodes.new(kind)
-        node.label = label
-        node.inputs["Scale"].default_value = scale
-        links.new(coords, node.inputs["Vector"])
-        return node
-
-    def math_node(operation, a, b):
-        node = nodes.new("ShaderNodeMath")
-        node.operation = operation
-        for index, source in enumerate((a, b)):
-            if isinstance(source, bpy.types.NodeSocket):
-                links.new(source, node.inputs[index])
-            else:
-                node.inputs[index].default_value = source
-        return node.outputs[0]
-
-    pore = texture("ShaderNodeTexVoronoi", "Pore depressions", 2700).outputs["Distance"]
-    micro = texture("ShaderNodeTexNoise", "Broken skin grain", 1030).outputs["Fac"]
-    surface = nodes.new("ShaderNodeVertexColor")
-    surface.layer_name = "SkinResponse"
-    response = nodes.new("ShaderNodeSeparateColor")
-    links.new(surface.outputs["Color"], response.inputs["Color"])
-    oily = math_node("SUBTRACT", .42, math_node("MULTIPLY", response.outputs["Red"], .18))
-    spec = math_node("ADD", oily, math_node("MULTIPLY", micro, .065))
-    links.new(spec, shader.inputs["Specular IOR Level"])
-    grain = math_node("ADD", math_node("MULTIPLY", pore, .43), math_node("MULTIPLY", micro, .57))
-    bump = nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = .43
-    bump.inputs["Distance"].default_value = .00031
-    links.new(grain, bump.inputs["Height"])
-    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
-    pigment = texture("ShaderNodeTexNoise", "Pigment clusters", 150).outputs["Fac"]
-    pigment = math_node("ADD", .90, math_node("MULTIPLY", pigment, .18))
-    spots = texture("ShaderNodeTexVoronoi", "Sparse freckles", 192).outputs["Distance"]
-    falloff = nodes.new("ShaderNodeMapRange")
-    falloff.inputs["From Min"].default_value = .04
-    falloff.inputs["From Max"].default_value = .18
-    falloff.inputs["To Min"].default_value = .20
-    falloff.inputs["To Max"].default_value = 0
-    links.new(spots, falloff.inputs["Value"])
-    spots = math_node("MULTIPLY", falloff.outputs["Result"], response.outputs["Green"])
-    var = math_node("SUBTRACT", pigment, spots)
-    base = nodes.new("ShaderNodeVertexColor")
-    base.layer_name = "Complexion"
-    combine = nodes.new("ShaderNodeMixRGB")
-    combine.blend_type = "MULTIPLY"
-    combine.inputs[0].default_value = 1
-    links.new(base.outputs["Color"], combine.inputs[1])
-    links.new(var, combine.inputs[2])
-    links.new(combine.outputs["Color"], shader.inputs["Base Color"])
+    shader.inputs["Subsurface Scale"].default_value = .006
+    tex = {}
+    for role, image in maps.items():
+        node = nodes.new("ShaderNodeTexImage")
+        node.label = role.title()
+        node.image = image
+        tex[role] = node.outputs["Color"]
+    links.new(tex["albedo"], shader.inputs["Base Color"])
+    links.new(tex["roughness"], shader.inputs["Roughness"])
+    normal = nodes.new("ShaderNodeNormalMap")
+    normal.inputs["Strength"].default_value = .83
+    links.new(tex["normal"], normal.inputs["Color"])
+    links.new(normal.outputs["Normal"], shader.inputs["Normal"])
+    scatter = nodes.new("ShaderNodeMath")
+    scatter.operation = "MULTIPLY"
+    scatter.inputs[1].default_value = .29
+    links.new(tex["sss"], scatter.inputs[0])
+    links.new(scatter.outputs[0], shader.inputs["Subsurface Weight"])
 
 
 def skin_paint(body, points, remap, eyes, tone):
@@ -260,19 +225,22 @@ def skin_paint(body, points, remap, eyes, tone):
         color = Vector((.244, .107, .061))
         dryness = .77
         freckles = 0
+        beard = 0
         if h > 6.4:
             face = min(1, max(0, (front - .53) * 2.6))
             cheek = point_gauss(x, .5, .255) * point_gauss(h, eyes.y - .35, .25) * face
             cheek *= .9 + .1 * math.sin(lateral * 7 + .3)
             eye = point_gauss(x, eyes.x + .03, .24) * point_gauss(h, eyes.y - .14, .16) * face
-            beard = point_gauss(h, 6.70, .25) * min(1, max(0, (front - .35))) * .80
+            beard = min(1, max(0, (front - .4) * 2.0))
+            beard *= min(1, .84 * point_gauss(h, 6.73, .20) + .45 * point_gauss(h, 7.00, .069) *
+                         point_gauss(x, .15, .20))
             shape = 6.865 + .023 * point_gauss(x, .095, .06) - .06 * (x / .38) ** 2
             lip = point_gauss(x, .0, .29) * point_gauss(h, shape, .095) * min(1, max(0, (front - 1.30) * 9))
             nose = point_gauss(x, .13, .14) * point_gauss(h, eyes.y - .39, .18) * face
             ear = point_gauss(x, .81, .16) * point_gauss(h, eyes.y - .18, .25)
-            color += Vector((.048, -.013, -.009)) * (cheek + nose + ear)
-            color = color.lerp(Vector((.130, .055, .041)), .43 * eye)
-            color = color.lerp(Vector((.098, .054, .039)), .62 * beard)
+            color += Vector((.062, -.013, -.011)) * (cheek + nose + ear)
+            color = color.lerp(Vector((.116, .052, .043)), .56 * eye)
+            color = color.lerp(Vector((.111, .067, .047)), .39 * beard)
             color = color.lerp(Vector((.228, .060, .053)), .72 * lip)
             t_zone = (point_gauss(x, 0, .24) * point_gauss(h, eyes.y - .27, .47) +
                       .56 * point_gauss(x, 0, .42) * point_gauss(h, eyes.y + .49, .24)) * face
@@ -281,7 +249,7 @@ def skin_paint(body, points, remap, eyes, tone):
         mottling = noise.noise(Vector((lateral * 8, h * 10, front * 8)))
         color += Vector((.017, .009, .005)) * mottling
         layer.data[j].color = (*(max(0, c) * tone for c in color), 1)
-        surface.data[j].color = (dryness, freckles, 0, 1)
+        surface.data[j].color = (dryness, freckles, beard, 1)
 
 
 def blend_shapes(archive, body, remap):
@@ -845,8 +813,7 @@ def main():
         SCALE = options.height_m / (max(points[i].y for i in ids) - FLOOR)
         bvh = BVHTree.FromPolygons(points, [[i for i, _ in row] for row in body_faces])
         rig, weights = make_rig(archive, points, anatomy)
-        tone = .66 if options.complexion == "deep" else 1
-        skin = material("Skin · warm umber complexion", tuple(tone * c for c in (.244, .107, .061)), .57)
+        skin = material("Skin · warm umber complexion", (.244, .107, .061), .57)
         skin_surface(skin)
         fitting, fitting_map = obj_part("Body_Fitting", points, uv, body_faces, skin, authoring)
         def exposed(index):
@@ -856,7 +823,7 @@ def main():
         body, remap = obj_part("Body", points, uv, visible_faces, skin, anatomy)
         eyes = sum((points[i] for i in sorted({i for f in groups["helper-l-eye"] for i, _ in f})), Vector()) / 72
         for item, mapping in ((body, remap), (fitting, fitting_map)):
-            skin_paint(item, points, mapping, eyes, tone)
+            skin_paint(item, points, mapping, eyes, .66 if options.complexion == "deep" else 1)
             blend_shapes(archive, item, mapping)
             attach(item, rig, [normalize(weights[i]) for i in mapping])
         subd(body, 2)
