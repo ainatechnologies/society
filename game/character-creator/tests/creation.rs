@@ -258,6 +258,22 @@ fn narrative_ages_only_describe_the_player_character() {
 }
 
 #[test]
+fn narrative_does_not_assign_another_subjects_bare_age() {
+    let (draft, world) = fixture();
+    for description in [
+        "My sister, 28 years old, runs a workshop.",
+        "28 years old, she runs a workshop.",
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(
+            suggestion.draft.identity.age, draft.identity.age,
+            "{description}"
+        );
+        assert!(!suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+}
+
+#[test]
 fn narrative_ignores_numbers_with_non_age_units() {
     let (draft, world) = fixture();
     for description in [

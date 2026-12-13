@@ -39,8 +39,15 @@ pub fn suggest_origin(
     let words: Vec<_> = tokens(&lowercase).collect();
     let (mut cues, origin) = (Vec::new(), &mut draft.origin);
     let has = |phrase: &[&str]| words.windows(phrase.len()).any(|window| window == phrase);
-    let clauses = || lowercase.split(['.', '!', '?', ';', ',']);
-    let mut ages = clauses().flat_map(character_ages);
+    let sentences = || lowercase.split(['.', '!', '?', ';']);
+    let clauses = || sentences().flat_map(|sentence| sentence.split(','));
+    let mut ages = sentences().flat_map(|sentence| {
+        let subjectless = !tokens(sentence).any(third_person_reference);
+        sentence
+            .split(',')
+            .enumerate()
+            .flat_map(move |(index, clause)| character_ages(clause, subjectless && index == 0))
+    });
     if let Some(age) = ages
         .next()
         .filter(|first| ages.all(|age| age == *first))
@@ -143,8 +150,34 @@ fn tokens(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| !word.is_empty())
 }
 
-fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
-    let words: Vec<_> = tokens(sentence).collect();
+fn third_person_reference(word: &str) -> bool {
+    matches!(
+        word,
+        "he" | "she"
+            | "they"
+            | "his"
+            | "her"
+            | "their"
+            | "brother"
+            | "sister"
+            | "sibling"
+            | "mother"
+            | "father"
+            | "parent"
+            | "daughter"
+            | "son"
+            | "aunt"
+            | "uncle"
+            | "cousin"
+            | "husband"
+            | "wife"
+            | "grandmother"
+            | "grandfather"
+    )
+}
+
+fn character_ages(clause: &str, subjectless: bool) -> impl Iterator<Item = &str> {
+    let words: Vec<_> = tokens(clause).collect();
     (0..words.len()).filter_map(move |index| {
         let word = words[index];
         if !word.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -160,7 +193,8 @@ fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
             (Some("am" | "m"), Some("i"))
         );
         let suffix = &words[index + 1..];
-        let explicit_age = suffix.starts_with(&["years", "old"]) && (first_person || index == 0);
+        let explicit_age =
+            suffix.starts_with(&["years", "old"]) && (first_person || (subjectless && index == 0));
         (explicit_age || (first_person && suffix.is_empty())).then_some(word)
     })
 }
