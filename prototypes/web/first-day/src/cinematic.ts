@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -7,7 +7,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
-export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCamera) {
+export function loadSky() {
+  return new HDRLoader().loadAsync(import.meta.env.BASE_URL+'kloppenheim_06_puresky_1k.hdr');
+}
+
+export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCamera,panorama:T.DataTexture) {
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   const ratio=Math.min(window.devicePixelRatio,1.5);
   renderer.setPixelRatio(ratio);
@@ -18,24 +22,26 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   renderer.shadowMap.type=T.PCFShadowMap;
   host.appendChild(renderer.domElement);
 
-  const room=new RoomEnvironment(), pmrem=new T.PMREMGenerator(renderer);
-  scene.environment=pmrem.fromScene(room,0.08).texture;
-  scene.environmentIntensity=0.44;
-  room.dispose();
+  panorama.mapping=T.EquirectangularReflectionMapping;
+  const pmrem=new T.PMREMGenerator(renderer);
+  scene.environment=pmrem.fromEquirectangular(panorama).texture;
+  scene.environmentIntensity=0.36;
   pmrem.dispose();
-  const gold=new T.Color(0xd9bc94), blue=new T.Color(0x647ea2);
-  const warm=new T.Color(0xffe1c2), cool=new T.Color(0x89aafa);
-  const sky=new T.HemisphereLight(0xffe3c0,0x98816d,0.95);
-  scene.background=gold.clone();
-  const haze=new T.FogExp2(gold,0.018);
+  const gold=new T.Color(0xf2cf98), blue=new T.Color(0x647ea2);
+  const warmSky=new T.Color(0xffdbad), warmSun=new T.Color(0xffc07e), cool=new T.Color(0x89aafa);
+  const sky=new T.HemisphereLight(warmSky,0x98816d,0.95);
+  scene.background=panorama;
+  scene.backgroundIntensity=0.8;
+  const streetHaze=0.0045;
+  const haze=new T.FogExp2(gold,streetHaze);
   scene.fog=haze;
   scene.add(sky);
-  const sun=new T.DirectionalLight(0xffce99,3.4);
-  sun.position.set(32,14,23);
+  const sun=new T.DirectionalLight(warmSun,3.4);
   sun.target.position.set(-4,0,-8);
+  sun.position.copy(sun.target.position).add(new T.Vector3(0.76,0.083,0.65).multiplyScalar(75));
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  Object.assign(sun.shadow.camera,{left:-49,right:39,top:22,bottom:-27,near:1,far:107});
+  Object.assign(sun.shadow.camera,{left:-48,right:48,top:22,bottom:-27,near:1,far:145});
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias=0.032;
   sun.shadow.bias=-0.00018;
@@ -60,12 +66,13 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   return {
     setDusk(active:boolean,dt:number) {
       dusk=T.MathUtils.lerp(dusk,Number(active),1-Math.exp(-dt*4));
-      (scene.background as T.Color).lerpColors(gold,blue,dusk);
-      haze.color.copy(scene.background as T.Color);
-      sky.color.lerpColors(warm,cool,dusk);
-      sun.color.lerpColors(warm,cool,dusk);
+      haze.color.lerpColors(gold,blue,dusk);
+      haze.density=T.MathUtils.lerp(streetHaze,0.018,dusk);
+      scene.backgroundIntensity=T.MathUtils.lerp(0.8,0.24,dusk);
+      sky.color.lerpColors(warmSky,cool,dusk);
+      sun.color.lerpColors(warmSun,cool,dusk);
       sun.intensity=T.MathUtils.lerp(3.4,0.82,dusk);
-      scene.environmentIntensity=T.MathUtils.lerp(0.44,0.30,dusk);
+      scene.environmentIntensity=T.MathUtils.lerp(0.36,0.24,dusk);
     },
     setQuality(enabled:boolean) {
       cinema=enabled&&renderer.extensions.has('EXT_color_buffer_float');

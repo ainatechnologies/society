@@ -3,7 +3,7 @@ import { citizens, routine, type Point, type PlayerView } from './sim';
 import { cafe, home, isInside, noticeboard } from './lane.ts';
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
-import { cinematic } from './cinematic';
+import { cinematic, loadSky } from './cinematic';
 
 const boxGeo=new T.BoxGeometry(1,1,1);
 const wood=finish(new T.MeshStandardMaterial({color:0x78533a,roughness:0.91}),'wood');
@@ -38,12 +38,33 @@ function pendant(scene:T.Scene,x:number,y:number,z:number,intensity:number) {
   const light=new T.PointLight(0xffbc76,intensity,10,2);
   light.position.set(x,y-0.19,z);scene.add(light);
 }
+function dressStreetDepth(scene:T.Scene, street:T.Object3D) {
+  const tree=street.getObjectByName('tree')!;
+  for(const [x,z,scale] of [[46,-17,1.4],[48,12,1.6],[54,-6,1.7],[58,7,1.2],[62,-15,1.5]]) {
+    const crown=tree.clone();
+    crown.position.set(x,0,z);
+    crown.scale.multiplyScalar(scale);
+    scene.add(crown);
+  }
+  const cable=new T.MeshStandardMaterial({color:0x29241f,roughness:0.92});
+  for(const z of [-8,8]) {
+    for(const x of [-33,-12,9,30,49]) plank(scene,x,3,z,0.15,6,0.15);
+    for(const [start,end] of [[-33,-12],[-12,9],[9,30],[30,49]]) {
+      for(const y of [5.4,5.85]) {
+        const span=new T.QuadraticBezierCurve3(new T.Vector3(start,y,z),new T.Vector3((start+end)/2,y-1.35,z),new T.Vector3(end,y,z));
+        scene.add(new T.Mesh(new T.TubeGeometry(span,15,0.018,5),cable));
+      }
+    }
+  }
+  const crossing=new T.QuadraticBezierCurve3(new T.Vector3(9,5.85,-8),new T.Vector3(9,4.45,0),new T.Vector3(9,5.85,8));
+  scene.add(new T.Mesh(new T.TubeGeometry(crossing,15,0.018,5),cable));
+}
 export async function makeWorld(host:HTMLElement) {
-  const {street,table,characters}=await loadArt();
+  const [{street,table,characters},panorama]=await Promise.all([loadArt(),loadSky()]);
   const person=makePeople(characters);
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(55,1,0.055,170);
-  const rendering=cinematic(host,scene,camera);
+  const rendering=cinematic(host,scene,camera,panorama);
   const solids:Solid[]=[];
   const obstructionBounds:T.Box3[]=[];
   const addBounds=(b:T.Box3)=>solids.push({x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z,bottom:b.min.y,h:b.max.y});
@@ -83,6 +104,7 @@ export async function makeWorld(host:HTMLElement) {
   }
   lightMeshes(street.scene);
   scene.add(street.scene);
+  dressStreetDepth(scene,street.scene);
   for(const [x,z] of [[6.18,-16.2],[13.17,-17.53]]){
     const station=table.scene.clone();
     station.position.set(x,0.1,z);
@@ -197,8 +219,8 @@ export async function makeWorld(host:HTMLElement) {
     people, canReach, start, update,
     preview(now:number) {
       const wave=Math.sin(now*0.00014)*0.9;
-      camera.position.set(-29+wave,2.7,1.8+wave*0.35);
-      camera.lookAt(16,3,-7.5);
+      camera.position.set(-34+wave,1.9,-2.5+wave*0.35);
+      camera.lookAt(33,3,-0.5);
     },
     ...rendering,
   };

@@ -2,8 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
-import { cafe, home, homeStart, isInside } from './lane.ts';
+import { cafe, home, homeStart, isInside, isOnCarriageway, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
+
+test('default street framing follows the carriageway, not the façades', () => {
+  assert.ok(!isOnCarriageway(homeStart));
+  assert.ok(!isOnCarriageway({z:cafe.z1}));
+  assert.ok(isOnCarriageway({z:-5}));
+  assert.equal(Math.sin(streetYaw),-1);
+});
 
 test('authored facade openings clear the room exit without removing the adjacent wall', () => {
   for (const [room, name, face] of [[home, 'home', -16.75], [cafe, 'cafe', -13.26]]) {

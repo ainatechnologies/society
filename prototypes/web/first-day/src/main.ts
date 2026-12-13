@@ -1,7 +1,7 @@
 import './style.css';
 import { backgrounds, balance, bought, canWork, citizens, clock, create, day, goods, load, routine, formatMoney, worked, type Background, type Point } from './sim';
 import { makeWorld } from './world';
-import { cafe, defaultYaw, home, isInside, noticeboard as board } from './lane.ts';
+import { cafe, defaultYaw, home, isInside, isOnCarriageway, noticeboard as board, streetYaw } from './lane.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const keys = new Set<string>();
@@ -16,6 +16,7 @@ let shiftEnds = 0;
 let toastEnds = 0;
 let x = 0, y = 0;
 let yaw = defaultYaw, pitch = 0.29;
+let streetViewSet = false;
 let drag: { id:number; x:number; y:number } | undefined;
 let stickId: number | undefined;
 let last = 0, saving = 0;
@@ -196,11 +197,15 @@ function frame(now: number) {
     const inputX = x + pressed('d','arrowright') - pressed('a','arrowleft');
     const inputY = y + pressed('s','arrowdown') - pressed('w','arrowup');
     const magnitude = Math.max(1, Math.hypot(inputX,inputY));
+    const s = state.view();
+    if (!streetViewSet && !drag && !inputX && !inputY && isOnCarriageway(s.position)) {
+      streetViewSet = true;
+      yaw = streetYaw;
+    }
     const walk: Point = open || shiftEnds ? {x:0,z:0} : {
       x:(inputX*Math.cos(yaw)+inputY*Math.sin(yaw))/magnitude,
       z:(inputY*Math.cos(yaw)-inputX*Math.sin(yaw))/magnitude,
     };
-    const s = state.view();
     const position = world.update(s, walk, yaw, pitch, dt, open);
     state.move(position);
     let nearestDistance = 2.45;
