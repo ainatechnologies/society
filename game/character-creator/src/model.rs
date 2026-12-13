@@ -127,8 +127,8 @@ choices!(PlaceKind {
 });
 choices!(HomeTenure { Shared, Rental });
 
-/// Server-owned input. Availability is scoped to the character's world; it
-/// must not be supplied by the player.
+/// Scenario data for editable origin previews, not authoritative availability.
+/// Live creation uses the engine's own world and views instead.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldSnapshot {
