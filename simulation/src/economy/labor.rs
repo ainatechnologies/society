@@ -60,6 +60,13 @@ pub fn apply_for_best_job(w: &mut World, c: CitizenId) -> Option<BusinessId> {
 /// favour skill, education, and people they like and trust.
 pub fn process_applications(w: &mut World) {
     for bi in 0..w.businesses.len() {
+        let owner_is_player = w.businesses[bi]
+            .owner
+            .is_some_and(|o| !w.citizens[o.idx()].is_ai());
+        if owner_is_player {
+            // Player owners hire through the Hire command.
+            continue;
+        }
         let applicants = std::mem::take(&mut w.businesses[bi].applicants);
         if applicants.is_empty()
             || w.businesses[bi].openings == 0
@@ -376,6 +383,13 @@ pub fn weekly_staffing(w: &mut World) {
         } else {
             w.businesses[bi].openings = 0;
             w.businesses[bi].stats.weeks_with_openings = 0;
+            let owner_is_player = w.businesses[bi]
+                .owner
+                .is_some_and(|o| !w.citizens[o.idx()].is_ai());
+            if owner_is_player {
+                // Player owners lay off through the LayOff command.
+                continue;
+            }
             for _ in target..staff {
                 let owner = w.businesses[bi].owner;
                 let victim = w.businesses[bi].employees.iter().copied().min_by(|&x, &y| {
