@@ -1,0 +1,473 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Command",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "age_years",
+        "ambition",
+        "family_name",
+        "given_name",
+        "player_id",
+        "sex",
+        "type"
+      ],
+      "properties": {
+        "age_years": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "ambition": {
+          "$ref": "#/definitions/Ambition"
+        },
+        "family_name": {
+          "type": "string"
+        },
+        "given_name": {
+          "type": "string"
+        },
+        "player_id": {
+          "type": "string"
+        },
+        "sex": {
+          "$ref": "#/definitions/Sex"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "CreateCharacter"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "online",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SetPresence"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "delegation",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "delegation": {
+          "$ref": "#/definitions/OfflineDelegation"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SetDelegation"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "business",
+        "citizen",
+        "type"
+      ],
+      "properties": {
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "ApplyForJob"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "QuitJob"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "applicant",
+        "business",
+        "owner",
+        "type"
+      ],
+      "properties": {
+        "applicant": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "owner": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Hire"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "business",
+        "employee",
+        "owner",
+        "type"
+      ],
+      "properties": {
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "employee": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "owner": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "LayOff"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "business",
+        "hourly_wage",
+        "owner",
+        "type"
+      ],
+      "properties": {
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "hourly_wage": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "owner": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SetWage"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "business",
+        "owner",
+        "price",
+        "type"
+      ],
+      "properties": {
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "owner": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "price": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SetPrice"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "kind",
+        "name",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "kind": {
+          "$ref": "#/definitions/BusinessKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "FoundBusiness"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "BuyGroceries"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "EatMeal"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "target",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "target": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Talk"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "amount",
+        "from",
+        "to",
+        "type"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "from": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "to": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "GiveMoney"
+          ]
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "Ambition": {
+      "type": "string",
+      "enum": [
+        "Wealth",
+        "Family",
+        "Service",
+        "Expertise",
+        "Creativity",
+        "Comfort"
+      ]
+    },
+    "BusinessKind": {
+      "oneOf": [
+        {
+          "description": "Produces food sold wholesale to retailers or exported.",
+          "type": "string",
+          "enum": [
+            "Farm"
+          ]
+        },
+        {
+          "description": "Kiryana store: buys food wholesale, sells to households.",
+          "type": "string",
+          "enum": [
+            "Grocer"
+          ]
+        },
+        {
+          "description": "Chai khana / cafe: sells meals; a social venue.",
+          "type": "string",
+          "enum": [
+            "Cafe"
+          ]
+        },
+        {
+          "description": "Produces household goods from imported raw materials.",
+          "type": "string",
+          "enum": [
+            "Workshop"
+          ]
+        },
+        {
+          "description": "Municipal office (public employer).",
+          "type": "string",
+          "enum": [
+            "MunicipalOffice"
+          ]
+        },
+        {
+          "description": "Public school (public employer; children study here).",
+          "type": "string",
+          "enum": [
+            "School"
+          ]
+        }
+      ]
+    },
+    "OfflineDelegation": {
+      "description": "What a human player has authorised their character to do while they are offline (directive section 17). Irreversible actions are never delegable and have no flag.",
+      "type": "object",
+      "required": [
+        "attend_work",
+        "buy_essentials"
+      ],
+      "properties": {
+        "attend_work": {
+          "type": "boolean"
+        },
+        "buy_essentials": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Sex": {
+      "type": "string",
+      "enum": [
+        "Female",
+        "Male"
+      ]
+    }
+  }
+}

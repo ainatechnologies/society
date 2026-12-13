@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DailySample",
+  "type": "object",
+  "required": [
+    "adults",
+    "avg_hunger",
+    "avg_mood",
+    "bonds",
+    "business_cash_total",
+    "businesses_operating",
+    "conversations",
+    "couples_dating",
+    "couples_married",
+    "day",
+    "employed",
+    "events_total",
+    "food_bought_direct",
+    "food_exported",
+    "food_imported",
+    "friendships",
+    "goods_exported",
+    "goods_imported_direct",
+    "gossip_shared",
+    "household_cash_gini",
+    "households",
+    "hungry_citizens",
+    "income_tax_percent",
+    "labour_force",
+    "meals_at_cafes",
+    "mean_household_cash",
+    "median_household_cash",
+    "money_in_settlement",
+    "municipality_balance",
+    "net_external_inflow",
+    "population",
+    "unemployment_rate"
+  ],
+  "properties": {
+    "adults": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "avg_hunger": {
+      "type": "number",
+      "format": "double"
+    },
+    "avg_mood": {
+      "type": "number",
+      "format": "double"
+    },
+    "bonds": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "business_cash_total": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "businesses_operating": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "conversations": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "couples_dating": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "couples_married": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "day": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "employed": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "events_total": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "food_bought_direct": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "food_exported": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "food_imported": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "friendships": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "goods_exported": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "goods_imported_direct": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "gossip_shared": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "household_cash_gini": {
+      "type": "number",
+      "format": "double"
+    },
+    "households": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "hungry_citizens": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "income_tax_percent": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "labour_force": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "meals_at_cafes": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "mean_household_cash": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "median_household_cash": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "money_in_settlement": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "municipality_balance": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "net_external_inflow": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "population": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "unemployment_rate": {
+      "type": "number",
+      "format": "double"
+    }
+  }
+}

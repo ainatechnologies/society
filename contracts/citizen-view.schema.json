@@ -1,0 +1,382 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CitizenView",
+  "type": "object",
+  "required": [
+    "activity",
+    "age",
+    "ambition",
+    "education",
+    "household",
+    "household_cash",
+    "id",
+    "is_human",
+    "location",
+    "mood",
+    "name",
+    "needs",
+    "relationships",
+    "seeking_work",
+    "sex",
+    "skills"
+  ],
+  "properties": {
+    "activity": {
+      "$ref": "#/definitions/Activity"
+    },
+    "age": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "ambition": {
+      "$ref": "#/definitions/Ambition"
+    },
+    "education": {
+      "$ref": "#/definitions/Education"
+    },
+    "employer": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "household": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "household_cash": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "is_human": {
+      "type": "boolean"
+    },
+    "known_events": {
+      "description": "Present only when the viewer is this citizen (or system/AI context).",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/KnownEventView"
+      }
+    },
+    "location": {
+      "$ref": "#/definitions/Location"
+    },
+    "mood": {
+      "type": "number",
+      "format": "double"
+    },
+    "name": {
+      "type": "string"
+    },
+    "needs": {
+      "$ref": "#/definitions/Needs"
+    },
+    "partner": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "maxItems": 2,
+      "minItems": 2
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RelationView"
+      }
+    },
+    "role": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Role"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "seeking_work": {
+      "type": "boolean"
+    },
+    "sex": {
+      "$ref": "#/definitions/Sex"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": [
+          {
+            "$ref": "#/definitions/Skill"
+          },
+          {
+            "type": "number",
+            "format": "double"
+          }
+        ],
+        "maxItems": 2,
+        "minItems": 2
+      }
+    }
+  },
+  "definitions": {
+    "Activity": {
+      "type": "string",
+      "enum": [
+        "Sleeping",
+        "Working",
+        "Eating",
+        "Socializing",
+        "Shopping",
+        "JobSeeking",
+        "Studying",
+        "Leisure"
+      ]
+    },
+    "Ambition": {
+      "type": "string",
+      "enum": [
+        "Wealth",
+        "Family",
+        "Service",
+        "Expertise",
+        "Creativity",
+        "Comfort"
+      ]
+    },
+    "Education": {
+      "type": "string",
+      "enum": [
+        "None",
+        "Primary",
+        "Secondary",
+        "University"
+      ]
+    },
+    "KnowledgeSource": {
+      "oneOf": [
+        {
+          "description": "Participated in or directly witnessed the event.",
+          "type": "string",
+          "enum": [
+            "Witnessed"
+          ]
+        },
+        {
+          "description": "Told by someone who witnessed it.",
+          "type": "object",
+          "required": [
+            "ToldBy"
+          ],
+          "properties": {
+            "ToldBy": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Heard from someone who had only heard it themselves.",
+          "type": "string",
+          "enum": [
+            "Rumour"
+          ]
+        }
+      ]
+    },
+    "KnownEventView": {
+      "type": "object",
+      "required": [
+        "event",
+        "salience",
+        "source",
+        "text"
+      ],
+      "properties": {
+        "event": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "salience": {
+          "type": "number",
+          "format": "double"
+        },
+        "source": {
+          "$ref": "#/definitions/KnowledgeSource"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "Location": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "Home"
+          ],
+          "properties": {
+            "Home": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "Business"
+          ],
+          "properties": {
+            "Business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "The settlement's public square / street.",
+          "type": "string",
+          "enum": [
+            "Square"
+          ]
+        }
+      ]
+    },
+    "Needs": {
+      "description": "Needs in 0 (satisfied) .. 1 (desperate).",
+      "type": "object",
+      "required": [
+        "energy",
+        "hunger",
+        "social"
+      ],
+      "properties": {
+        "energy": {
+          "type": "number",
+          "format": "double"
+        },
+        "hunger": {
+          "type": "number",
+          "format": "double"
+        },
+        "social": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "RelationView": {
+      "type": "object",
+      "required": [
+        "affection",
+        "citizen",
+        "familiarity",
+        "name",
+        "respect",
+        "ties",
+        "trust"
+      ],
+      "properties": {
+        "affection": {
+          "type": "number",
+          "format": "double"
+        },
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "familiarity": {
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "type": "string"
+        },
+        "respect": {
+          "type": "number",
+          "format": "double"
+        },
+        "ties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Tie"
+          }
+        },
+        "trust": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "Owner",
+        "Staff"
+      ]
+    },
+    "Sex": {
+      "type": "string",
+      "enum": [
+        "Female",
+        "Male"
+      ]
+    },
+    "Skill": {
+      "type": "string",
+      "enum": [
+        "Farming",
+        "Commerce",
+        "Cooking",
+        "Craft",
+        "Teaching",
+        "Administration"
+      ]
+    },
+    "Tie": {
+      "type": "string",
+      "enum": [
+        "Family",
+        "Spouse",
+        "Partner",
+        "Friend",
+        "Coworker",
+        "Employer",
+        "Employee",
+        "Rival"
+      ]
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CommandError",
+  "oneOf": [
+    {
+      "type": "string",
+      "enum": [
+        "NotAuthorized",
+        "NotOwner",
+        "NotEmployed",
+        "NotApplicant",
+        "NotEmployee",
+        "BusinessClosed",
+        "NoVacancy",
+        "NotQualified",
+        "InsufficientFunds",
+        "NoPremises",
+        "NoHousing",
+        "AlreadyOwnsBusiness"
+      ]
+    },
+    {
+      "type": "object",
+      "required": [
+        "UnknownCitizen"
+      ],
+      "properties": {
+        "UnknownCitizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "UnknownBusiness"
+      ],
+      "properties": {
+        "UnknownBusiness": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "InvalidArgument"
+      ],
+      "properties": {
+        "InvalidArgument": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "Unavailable"
+      ],
+      "properties": {
+        "Unavailable": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

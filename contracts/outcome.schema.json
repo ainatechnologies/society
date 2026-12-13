@@ -1,0 +1,126 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Outcome",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "Done"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "household",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "household": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "CharacterCreated"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "business",
+        "type"
+      ],
+      "properties": {
+        "business": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "BusinessFounded"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "positive",
+        "type"
+      ],
+      "properties": {
+        "positive": {
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Talked"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type",
+        "units"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "BoughtFood"
+          ]
+        },
+        "units": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "at_cafe": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Ate"
+          ]
+        }
+      }
+    }
+  ]
+}

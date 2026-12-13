@@ -1,0 +1,17 @@
+[package]
+name = "society-sim-cli"
+description = "Headless runner for the SOCIETY engine: run, resume, inspect, verify, export schemas."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "society-sim"
+path = "src/main.rs"
+
+[dependencies]
+society-sim = { path = ".." }
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+schemars.workspace = true
