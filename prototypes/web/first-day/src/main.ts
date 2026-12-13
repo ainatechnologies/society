@@ -16,7 +16,7 @@ let shiftEnds = 0;
 let toastEnds = 0;
 let x = 0, y = 0;
 let yaw = defaultYaw, pitch = 0.29;
-let streetViewSet = false;
+let streetViewPending = true;
 let drag: { id:number; x:number; y:number } | undefined;
 let stickId: number | undefined;
 let last = 0, saving = 0;
@@ -164,6 +164,7 @@ canvasWrap.onpointerdown = e => {
 };
 canvasWrap.onpointermove = e => {
   if (!drag || drag.id !== e.pointerId) return;
+  if (e.clientX !== drag.x || e.clientY !== drag.y) streetViewPending = false;
   yaw -= (e.clientX - drag.x) * 0.006;
   pitch = Math.max(0.15, Math.min(1, pitch + (e.clientY - drag.y) * 0.005));
   drag.x = e.clientX; drag.y = e.clientY;
@@ -198,8 +199,8 @@ function frame(now: number) {
     const inputY = y + pressed('s','arrowdown') - pressed('w','arrowup');
     const magnitude = Math.max(1, Math.hypot(inputX,inputY));
     const s = state.view();
-    if (!streetViewSet && !drag && !inputX && !inputY && isOnCarriageway(s.position)) {
-      streetViewSet = true;
+    if (streetViewPending && !drag && !inputX && !inputY && isOnCarriageway(s.position)) {
+      streetViewPending = false;
       yaw = streetYaw;
     }
     const walk: Point = open || shiftEnds ? {x:0,z:0} : {
