@@ -67,12 +67,12 @@ ASocietyCharacter::ASocietyCharacter()
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-    const auto AddPart = [this](const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Mesh,
+    const auto AddPart = [this](const TCHAR* Name, USceneComponent* Parent, UStaticMesh* PartMesh,
         const FVector& Position, const FVector& Scale)
     {
         UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(FName(Name));
         Part->SetupAttachment(Parent);
-        Part->SetStaticMesh(Mesh);
+        Part->SetStaticMesh(PartMesh);
         Part->SetRelativeLocation(Position);
         Part->SetRelativeScale3D(Scale);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);

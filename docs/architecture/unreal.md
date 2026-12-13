@@ -32,7 +32,7 @@ simulation. The prototype has no simulation integration or persistent state.
    The Windows Server 2022 session reported a Tesla T4, driver 596.86, WDDM, and 15360 MiB.
 2. Epic's [Visual Studio setup guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine)
    recommends VS 2026 for current general development. The session has Visual Studio 2022 Build Tools
-   17.14, MSVC v143 x64/x86 and Windows SDK 10.0.26100.0; UE 5.9 toolchain detection is unverified.
+   17.14, MSVC v143 x64/x86 and Windows SDK 10.0.26100.0; UnrealBuildTool 5.9 detected this toolchain.
    The official [VS 2022 bootstrapper](https://aka.ms/vs/17/release/vs_BuildTools.exe) installed that setup
    silently as follows:
 
@@ -55,7 +55,9 @@ simulation. The prototype has no simulation integration or persistent state.
 3. Install the [Epic Games Launcher](https://www.unrealengine.com/en-US/download). The account owner must
    sign in on the GPU desktop and review the Unreal Engine EULA. In the new Launcher, use **Develop →
    Install Unreal Engine** to install **5.9.x** with core components and Windows support; omit optional
-   non-Windows targets if disk space is tight. Verify that `Engine\Binaries\Win64\UnrealEditor.exe` exists.
+   non-Windows targets if disk space is tight. For character authoring, choose **Develop → Unreal Engine
+   5.9 → … → Manage modules and plugins**, enable **MetaHuman Creator core data**, and apply **Modify**
+   with Unreal Editor closed. Verify that `Engine\Binaries\Win64\UnrealEditor.exe` exists.
    The engine selection lives in `game/Society.uproject`'s `EngineAssociation`; both targets use the
    selected engine's latest include order.
 
@@ -64,7 +66,7 @@ simulation. The prototype has no simulation integration or persistent state.
 From the repository root in PowerShell; set `$ue` to the installed engine folder:
 
 ```powershell
-$ue = 'C:\Program Files\Epic Games\UE_5.9'
+$ue = Join-Path $env:USERPROFILE 'Epic Games\UE_5.9'
 $project = (Resolve-Path .\game\Society.uproject).Path
 
 # Build.bat invokes UnrealBuildTool using the engine's toolchain.
@@ -109,7 +111,3 @@ cl.exe /nologo /std:c++17 /EHsc /W4 /Igame\Source\Society\Public /Fogame\Interme
 
 The standalone checks cover gait selection, the speed-to-camera curve, and the recenter gates. They do not
 verify Unreal compilation, Enhanced Input dispatch, camera feel, rendering, or packaging.
-
-**Current blocker:** The signed-in Launcher is waiting for the account owner to review the Unreal Engine
-5.9 EULA. The target builds, packaging, GPU playtest, gameplay screenshots and recording require the
-completed engine installation.
