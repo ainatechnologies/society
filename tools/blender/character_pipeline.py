@@ -10,6 +10,7 @@ from mathutils import Vector
 
 CAMERAS = ("Front", "ThreeQuarter", "Profile", "Portrait")
 ASSET = "nahrabad-citizen-01"
+REPO = Path(__file__).resolve().parents[2]
 
 
 def render(out, views, percent, samples):
@@ -23,6 +24,11 @@ def render(out, views, percent, samples):
 
 
 def export(out, formats):
+    if not bpy.data.filepath:
+        raise ValueError("Open a saved .blend before exporting.")
+    source = Path(bpy.data.filepath).resolve()
+    if source.is_relative_to(REPO):
+        source = source.relative_to(REPO)
     scene = bpy.context.scene
     scene.frame_set(1)
     objects = list(bpy.data.collections["CHARACTER"].all_objects)
@@ -56,7 +62,7 @@ def export(out, formats):
             )
     data = {
         "id": ASSET,
-        "source": "assets/characters/nahrabad-citizen-01.blend",
+        "source": source.as_posix(),
         "author": "SOCIETY character workstream; anatomy, iris, weights and target deltas derived from MakeHuman",
         "license": {
             "third_party": "CC0-1.0 (MakeHuman data, see assets/characters/source/makehuman-cc0.zip)",
