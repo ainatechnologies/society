@@ -136,6 +136,8 @@ pub struct BusinessStats {
     pub weeks_with_openings: u32,
     pub served_hour: u64,
     pub served_this_hour: u32,
+    #[serde(default)]
+    pub on_shift_hour: u64,
     pub on_shift: u32,
     pub lifetime_revenue: Money,
 }

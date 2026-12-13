@@ -93,6 +93,50 @@
     {
       "type": "object",
       "required": [
+        "citizen",
+        "location",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "location": {
+          "$ref": "#/definitions/Location"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Move"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "citizen",
+        "type"
+      ],
+      "properties": {
+        "citizen": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "WorkShift"
+          ]
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
         "business",
         "citizen",
         "type"
@@ -442,6 +486,45 @@
           "type": "string",
           "enum": [
             "School"
+          ]
+        }
+      ]
+    },
+    "Location": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "Home"
+          ],
+          "properties": {
+            "Home": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "Business"
+          ],
+          "properties": {
+            "Business": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "The settlement's public square / street.",
+          "type": "string",
+          "enum": [
+            "Square"
           ]
         }
       ]

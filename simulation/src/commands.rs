@@ -1,7 +1,7 @@
 //! The only way clients, services and AI orchestration change the world. Every command
 //! is validated against current state and either applied atomically or rejected.
 
-use crate::citizens::{Ambition, Controller, OfflineDelegation, Role, Sex};
+use crate::citizens::{Activity, Ambition, Controller, Location, OfflineDelegation, Role, Sex};
 use crate::economy::housing::{PropertyKind, PropertyOwner};
 use crate::economy::ledger::{TxReason, EXTERNAL};
 use crate::economy::{labor, market, BusinessKind};
@@ -30,6 +30,13 @@ pub enum Command {
     SetDelegation {
         citizen: CitizenId,
         delegation: OfflineDelegation,
+    },
+    Move {
+        citizen: CitizenId,
+        location: Location,
+    },
+    WorkShift {
+        citizen: CitizenId,
     },
     ApplyForJob {
         citizen: CitizenId,
@@ -242,6 +249,7 @@ pub fn apply(w: &mut World, issuer: &Issuer, cmd: Command) -> Result<Outcome, Co
             );
             let cit = &mut w.citizens[c.idx()];
             cit.ambition = ambition;
+            cit.activity = Activity::Leisure;
             cit.seeks_work = age_years < 65;
             cit.unemployed_since = if cit.seeks_work { Some(w.tick) } else { None };
             let acct = w.households[hh.idx()].account;
@@ -292,6 +300,59 @@ pub fn apply(w: &mut World, issuer: &Issuer, cmd: Command) -> Result<Outcome, Co
                     ))
                 }
             }
+            Ok(Outcome::Done)
+        }
+        Command::Move {
+            citizen: c,
+            location,
+        } => {
+            authorize(w, issuer, c)?;
+            match location {
+                Location::Home(hh) => {
+                    if hh.idx() >= w.households.len() || w.households[hh.idx()].dissolved {
+                        return Err(CommandError::InvalidArgument(
+                            "unknown or dissolved household".into(),
+                        ));
+                    }
+                }
+                Location::Business(b) => {
+                    business(w, b)?;
+                }
+                Location::Square => {}
+            }
+            let cit = &mut w.citizens[c.idx()];
+            let moved = cit.location != location;
+            cit.location = location;
+            if moved || cit.activity == Activity::Sleeping {
+                cit.activity = Activity::Leisure;
+            }
+            Ok(Outcome::Done)
+        }
+        Command::WorkShift { citizen: c } => {
+            authorize(w, issuer, c)?;
+            let emp = w.citizens[c.idx()]
+                .employment
+                .clone()
+                .ok_or(CommandError::NotEmployed)?;
+            business(w, emp.business)?;
+            if !w.businesses[emp.business.idx()].is_open_at(w.tick) {
+                return Err(CommandError::Unavailable(
+                    "workplace is closed right now".into(),
+                ));
+            }
+            if w.citizens[c.idx()]
+                .stats
+                .last_worked
+                .is_some_and(|(t, _)| t == w.tick)
+            {
+                return Err(CommandError::Unavailable("already worked this hour".into()));
+            }
+            if emp.hours_this_week >= crate::autonomy::MAX_WEEKLY_HOURS {
+                return Err(CommandError::Unavailable(
+                    "weekly work hour limit reached".into(),
+                ));
+            }
+            crate::autonomy::perform_work_hour(w, c, emp.business);
             Ok(Outcome::Done)
         }
         Command::ApplyForJob {

@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 pub const FORMAT: &str = "society-save";
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 #[derive(Serialize, Deserialize)]
 pub struct SaveEnvelope {
@@ -119,7 +119,7 @@ pub fn load_str(data: &str) -> Result<World, PersistenceError> {
     if env.format != FORMAT {
         return Err(PersistenceError::WrongFormat(env.format));
     }
-    if !matches!(env.format_version, 1 | 2 | FORMAT_VERSION) {
+    if !matches!(env.format_version, 1 | 2 | 3 | FORMAT_VERSION) {
         return Err(PersistenceError::UnsupportedVersion(env.format_version));
     }
     let actual = format!("{:016x}", fnv1a64(&serde_json::to_vec(&env.world)?));
@@ -129,6 +129,7 @@ pub fn load_str(data: &str) -> Result<World, PersistenceError> {
             actual,
         });
     }
+    // Older save versions default newly added citizen, population, and employment fields at deserialization.
     let world: World = serde_json::from_value(env.world)?;
     let violations = crate::invariants::check(&world);
     if !violations.is_empty() {

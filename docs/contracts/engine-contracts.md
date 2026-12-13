@@ -58,6 +58,8 @@ same `Citizen` representation.
 | `CreateCharacter { player_id, given_name, family_name, sex, age_years, ambition }` | identity / character creation | New citizen + household, starting savings, bound to the player |
 | `SetPresence { citizen, online }` | multiplayer | Online humans act only by command; offline humans follow their delegation |
 | `SetDelegation { citizen, delegation }` | client | What the engine may do for an offline player (go to work, buy essentials) |
+| `Move { citizen, location }` | client / multiplayer | Moves a citizen to a valid home, operating business, or the public square and wakes them if asleep |
+| `WorkShift { citizen }` | client | Logs one work hour at the citizen's open employer (max once per tick, subject to weekly hours limit) |
 | `ApplyForJob { citizen, business }` | client / AI | Joins the applicant list; the owner (or the engine for AI owners) decides at day end |
 | `QuitJob { citizen }` | client / AI | Leaves current job |
 | `Hire { owner, business, applicant }` | client | Owner hires a citizen who applied |
@@ -87,19 +89,20 @@ Knowledge is separate from fact: an event is known first-hand only by witnesses 
 Read-only, serialisable snapshots: `WorldSummary`, `CitizenView`, `HouseholdView`, `BusinessView`, `EventView`
 (with chronicle text). Views never expose another citizen's private memories.
 
-## 8. Save envelope (v3)
+## 8. Save envelope (v4)
 
 ```json
-{ "format": "society-save", "format_version": 3, "engine_version": "0.1.0",
+{ "format": "society-save", "format_version": 4, "engine_version": "0.1.0",
   "tick": 8640, "state_hash": "fnv1a64 hex of the canonical world JSON", "world": { ... } }
 ```
 
 Saves are written atomically (temp file + rename). Loading verifies the hash, runs format migrations and checks
 world invariants. A restored world continues bit-identically to one that never stopped.
 
-The engine reads v1 and v2 saves after verifying their original world hash. Missing daily-life state
-and population history get defaults; population dynamics remain off. The engine always writes v3.
-Older runners reject v3 rather than treating archived citizens as active or dropping family history.
+The engine reads v1, v2 and v3 saves after verifying their original world hash. Missing daily-life state,
+population history and employment shift tracking get defaults; population dynamics remain off for pre-v3 saves.
+The engine always writes v4. Older runners reject v4 rather than treating archived citizens as active or dropping
+family history or shift state.
 
 ## 9. Determinism
 

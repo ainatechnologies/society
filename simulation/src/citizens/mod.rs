@@ -207,6 +207,8 @@ pub struct CitizenStats {
     pub last_hungry_event_day: Option<u64>,
     #[serde(default)]
     pub life: DailyLife,
+    #[serde(default)]
+    pub last_worked: Option<(Tick, BusinessId)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]

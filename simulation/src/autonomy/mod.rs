@@ -23,7 +23,7 @@ use crate::world::social::Tie;
 use crate::world::World;
 use rand::Rng;
 
-const MAX_WEEKLY_HOURS: u32 = 54;
+pub(crate) const MAX_WEEKLY_HOURS: u32 = 54;
 
 fn update_needs(w: &mut World) {
     let day = w.tick.day_index();
@@ -109,6 +109,32 @@ fn available_worker(citizen: &Citizen) -> Option<BusinessId> {
         .then_some(employment.business)
 }
 
+fn record_on_shift(w: &mut World, b: BusinessId) {
+    let tick = w.tick.0;
+    let stats = &mut w.businesses[b.idx()].stats;
+    if stats.on_shift_hour != tick {
+        stats.on_shift_hour = tick;
+        stats.on_shift = 0;
+    }
+    stats.on_shift += 1;
+}
+
+pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
+    let kind = w.businesses[b.idx()].kind;
+    let tick = w.tick;
+    let cit = &mut w.citizens[c.idx()];
+    let emp = cit.employment.as_mut().unwrap();
+    emp.hours_this_week += 1;
+    cit.stats.last_worked = Some((tick, b));
+    cit.skills.add(kind.key_skill(), 0.01);
+    cit.activity = Activity::Working;
+    cit.location = Location::Business(b);
+    record_on_shift(w, b);
+    if matches!(kind, BusinessKind::Farm | BusinessKind::Workshop) {
+        market::produce(w, b, c);
+    }
+}
+
 /// Phase 1: who is at work this hour. Returns true if the citizen is working.
 fn try_work(w: &mut World, c: CitizenId) -> bool {
     let cit = w.citizen(c);
@@ -118,19 +144,10 @@ fn try_work(w: &mut World, c: CitizenId) -> bool {
     if !w.businesses[b.idx()].is_open_at(w.tick) {
         return false;
     }
-    let kind = w.businesses[b.idx()].kind;
     if cit.needs.hunger > 0.7 {
         eat_at_home(w, c);
     }
-    let cit = &mut w.citizens[c.idx()];
-    cit.employment.as_mut().unwrap().hours_this_week += 1;
-    cit.skills.add(kind.key_skill(), 0.01);
-    cit.activity = Activity::Working;
-    cit.location = Location::Business(b);
-    w.businesses[b.idx()].stats.on_shift += 1;
-    if matches!(kind, BusinessKind::Farm | BusinessKind::Workshop) {
-        market::produce(w, b, c);
-    }
+    perform_work_hour(w, c, b);
     true
 }
 
@@ -281,8 +298,10 @@ fn decide(w: &mut World, c: CitizenId, mode: &AutonomyMode, school: Option<Busin
 }
 
 pub fn hourly(w: &mut World) {
+    let tick = w.tick.0;
     for b in &mut w.businesses {
         b.stats.on_shift = 0;
+        b.stats.on_shift_hour = tick;
     }
     update_needs(w);
     fidelity::refresh(w);
@@ -298,15 +317,29 @@ pub fn hourly(w: &mut World) {
         .collect();
     let mut working = vec![false; n];
     for &c in &order {
+        if let Some((t, b)) = w.citizens[c.idx()].stats.last_worked {
+            if t == w.tick {
+                if w.citizens[c.idx()]
+                    .employment
+                    .as_ref()
+                    .is_some_and(|e| e.business == b)
+                    && w.businesses[b.idx()].is_open_at(w.tick)
+                {
+                    record_on_shift(w, b);
+                }
+                working[c.idx()] = true;
+                continue;
+            }
+        }
         let mode = w.citizens[c.idx()].autonomy();
+        if matches!(mode, AutonomyMode::None) {
+            continue;
+        }
         let may_work = match &mode {
             AutonomyMode::Full => true,
             AutonomyMode::Delegated(d) => d.attend_work,
             AutonomyMode::None => false,
         };
-        if matches!(mode, AutonomyMode::None) {
-            continue;
-        }
         let phase = routine(w, c, may_work);
         w.citizens[c.idx()].stats.life.routine = phase;
         if phase == RoutinePhase::Work && try_work(w, c) {

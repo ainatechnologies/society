@@ -28,39 +28,89 @@ fn restore_continues_identically() {
 }
 
 #[test]
-fn new_saves_use_v3_and_preserve_daily_life() {
+fn new_saves_use_v4_and_preserve_daily_life_and_last_worked() {
     let mut w = common::world(3, 100);
     w.citizens[0].stats.life.training_hours = 7;
+    let employed = w
+        .citizens
+        .iter()
+        .find(|c| c.employment.is_some())
+        .unwrap()
+        .id;
+    let biz = w.citizens[employed.idx()]
+        .employment
+        .as_ref()
+        .unwrap()
+        .business;
+    w.citizens[employed.idx()].stats.last_worked = Some((society_sim::time::Tick(12), biz));
+    w.businesses[biz.idx()].stats.on_shift_hour = 12;
     let serialized = save_string(&w).unwrap();
     let envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
-    assert_eq!(envelope.format_version, 3);
+    assert_eq!(envelope.format_version, 4);
+    let restored = load_str(&serialized).unwrap();
+    assert_eq!(restored.citizens[0].stats.life.training_hours, 7);
     assert_eq!(
-        load_str(&serialized).unwrap().citizens[0]
-            .stats
-            .life
-            .training_hours,
-        7
+        restored.citizens[employed.idx()].stats.last_worked,
+        Some((society_sim::time::Tick(12), biz))
     );
+    assert_eq!(restored.businesses[biz.idx()].stats.on_shift_hour, 12);
 }
 
 #[test]
-fn v1_saves_without_daily_life_load_and_upgrade_on_write() {
+fn v1_v2_and_v3_saves_load_and_upgrade_to_v4_on_write() {
     let w = common::world(3, 100);
     let serialized = save_string(&w).unwrap();
-    let mut envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
-    envelope.format_version = 1;
-    for citizen in envelope.world["citizens"].as_array_mut().unwrap() {
-        citizen["stats"].as_object_mut().unwrap().remove("life");
+
+    // v1 save: missing stats.life, stats.last_worked, and business stats.on_shift_hour
+    let mut v1: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+    v1.format_version = 1;
+    for citizen in v1.world["citizens"].as_array_mut().unwrap() {
+        let stats = citizen["stats"].as_object_mut().unwrap();
+        stats.remove("life");
+        stats.remove("last_worked");
     }
-    envelope.state_hash = format!(
+    for business in v1.world["businesses"].as_array_mut().unwrap() {
+        business["stats"]
+            .as_object_mut()
+            .unwrap()
+            .remove("on_shift_hour");
+    }
+    v1.state_hash = format!(
         "{:016x}",
-        persistence::fnv1a64(&serde_json::to_vec(&envelope.world).unwrap())
+        persistence::fnv1a64(&serde_json::to_vec(&v1.world).unwrap())
     );
-    let restored = load_str(&serde_json::to_string(&envelope).unwrap()).unwrap();
-    assert_eq!(state_hash(&restored), state_hash(&w));
-    let upgraded: persistence::SaveEnvelope =
-        serde_json::from_str(&save_string(&restored).unwrap()).unwrap();
-    assert_eq!(upgraded.format_version, 3);
+    let restored_v1 = load_str(&serde_json::to_string(&v1).unwrap()).unwrap();
+    assert_eq!(state_hash(&restored_v1), state_hash(&w));
+    let upgraded_v1: persistence::SaveEnvelope =
+        serde_json::from_str(&save_string(&restored_v1).unwrap()).unwrap();
+    assert_eq!(upgraded_v1.format_version, 4);
+
+    // v2 and v3 saves: have stats.life, missing stats.last_worked and business stats.on_shift_hour
+    for version in [2, 3] {
+        let mut old: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+        old.format_version = version;
+        for citizen in old.world["citizens"].as_array_mut().unwrap() {
+            citizen["stats"]
+                .as_object_mut()
+                .unwrap()
+                .remove("last_worked");
+        }
+        for business in old.world["businesses"].as_array_mut().unwrap() {
+            business["stats"]
+                .as_object_mut()
+                .unwrap()
+                .remove("on_shift_hour");
+        }
+        old.state_hash = format!(
+            "{:016x}",
+            persistence::fnv1a64(&serde_json::to_vec(&old.world).unwrap())
+        );
+        let restored = load_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        assert_eq!(state_hash(&restored), state_hash(&w));
+        let upgraded: persistence::SaveEnvelope =
+            serde_json::from_str(&save_string(&restored).unwrap()).unwrap();
+        assert_eq!(upgraded.format_version, 4);
+    }
 }
 
 #[test]
