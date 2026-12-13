@@ -180,6 +180,7 @@ fn create_storage_dir(dir: &Path) -> io::Result<()> {
         create_storage_dir(parent)?;
     }
     let mut builder = DirBuilder::new();
+    builder.recursive(false);
     #[cfg(unix)]
     builder.mode(0o700);
     match builder.create(dir) {

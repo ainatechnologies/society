@@ -29,6 +29,8 @@ const MAX_REQUESTS_PER_PLAYER: usize = 1_024;
 #[derive(Clone)]
 pub(crate) struct Room(mpsc::Sender<Request>);
 
+pub(crate) type WorkerHandle = JoinHandle<io::Result<()>>;
+
 pub(crate) struct Session {
     pub(crate) citizen: CitizenId,
     pub(crate) token: Uuid,
@@ -110,7 +112,8 @@ impl Room {
         path: &Path,
         name: &str,
         factory: EngineFactory,
-    ) -> Result<(Self, JoinHandle<()>), BoxError> {
+        failed: mpsc::UnboundedSender<()>,
+    ) -> Result<(Self, WorkerHandle), BoxError> {
         let (store, saved) = Store::open(path)?;
         let (save, state) = match saved {
             Some((save, state)) => (Some(save), state),
@@ -142,9 +145,13 @@ impl Room {
         let handle = thread::Builder::new()
             .name(format!("world-{name}"))
             .spawn(move || {
-                if let Err(err) = worker.run(recv) {
-                    eprintln!("world {name} stopped: {err}");
+                let result = worker
+                    .run(recv)
+                    .map_err(|err| io::Error::other(format!("world {name} stopped: {err}")));
+                if result.is_err() {
+                    let _ = failed.send(());
                 }
+                result
             })?;
         Ok((Self(send), handle))
     }

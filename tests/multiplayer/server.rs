@@ -518,3 +518,21 @@ fn engine_rejects_corrupt_v1_state_hash() {
         matches!(reference_engine(DEFAULT_WORLD, Some(invalid)), Err(err) if err.to_string().contains("engine state hash"))
     );
 }
+
+#[tokio::test]
+async fn checkpoint_failure_stops_server_with_error() {
+    let data = tempfile::tempdir().unwrap();
+    let server = Running::start(data.path(), vec![]).await;
+    let checkpoint = data.path().join(DEFAULT_WORLD).join("checkpoint.json");
+    fs::remove_file(&checkpoint).unwrap();
+    fs::create_dir(&checkpoint).unwrap();
+
+    let mut socket = connect(server.addr).await;
+    write(&mut socket, hello(None, None)).await;
+    let error = timeout(Duration::from_secs(5), server.task)
+        .await
+        .expect("server did not shut down after the checkpoint failed")
+        .unwrap()
+        .unwrap_err();
+    assert!(error.to_string().contains("world Nahrabad stopped:"));
+}

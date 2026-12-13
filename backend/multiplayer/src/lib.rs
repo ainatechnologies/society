@@ -11,12 +11,14 @@ use std::{
     io,
     net::SocketAddr,
     path::PathBuf,
-    thread::JoinHandle,
 };
 
-use tokio::{net::TcpListener, task::JoinSet};
+use tokio::{net::TcpListener, sync::mpsc, task::JoinSet};
 
-use crate::{engine::EngineFactory, room::Room};
+use crate::{
+    engine::EngineFactory,
+    room::{Room, WorkerHandle},
+};
 
 pub use reference::reference_engine;
 
@@ -28,7 +30,8 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub struct Server {
     listener: TcpListener,
     registry: BTreeMap<String, Room>,
-    workers: Vec<JoinHandle<()>>,
+    workers: Vec<WorkerHandle>,
+    worker_failed: mpsc::UnboundedReceiver<()>,
 }
 
 impl Server {
@@ -57,11 +60,12 @@ impl Server {
             }
         }
         let listener = TcpListener::bind(addr).await?;
+        let (failed, worker_failed) = mpsc::unbounded_channel();
         let (registry, workers) = tokio::task::spawn_blocking(move || {
             let mut registry = BTreeMap::new();
             let mut workers = Vec::new();
             for name in names {
-                match Room::start(&directory.join(&name), &name, factory) {
+                match Room::start(&directory.join(&name), &name, factory, failed.clone()) {
                     Ok((room, worker)) => {
                         registry.insert(name, room);
                         workers.push(worker);
@@ -80,6 +84,7 @@ impl Server {
             listener,
             registry,
             workers,
+            worker_failed,
         })
     }
 
@@ -92,6 +97,7 @@ impl Server {
             listener,
             registry,
             workers,
+            mut worker_failed,
         } = self;
         let registry = std::sync::Arc::new(registry);
         let mut connections = JoinSet::new();
@@ -99,6 +105,7 @@ impl Server {
         let result = loop {
             tokio::select! {
                 _ = &mut shutdown => break Ok(()),
+                _ = worker_failed.recv() => break Ok(()),
                 _ = connections.join_next(), if !connections.is_empty() => {}
                 incoming = listener.accept(), if connections.len() < MAX_CONNECTIONS => match incoming {
                     Ok((stream, _)) => {
@@ -120,12 +127,13 @@ impl Server {
     }
 }
 
-fn join_workers(workers: Vec<JoinHandle<()>>) -> io::Result<()> {
+fn join_workers(workers: Vec<WorkerHandle>) -> io::Result<()> {
     let mut result = Ok(());
     for worker in workers {
-        if worker.join().is_err() {
-            result = Err(io::Error::other("world worker panicked"));
-        }
+        let joined = worker
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("world worker panicked")));
+        result = result.and(joined);
     }
     result
 }
