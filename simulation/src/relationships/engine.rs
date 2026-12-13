@@ -238,12 +238,17 @@ impl RelationshipSimulation {
         if self.check_sharing(speaker, listener).is_err() {
             return Vec::new();
         }
-        let listener_already_knows = self.check_sharing(listener, speaker).is_ok()
-            && self.memories.get(&listener).is_some_and(|records| {
+        let listener_knowledge_is_confirmed = self
+            .check_sharing(listener, speaker)
+            .ok()
+            .and_then(|()| self.memories.get(&listener))
+            .and_then(|records| {
                 records
                     .values()
                     .map(MemoryRecord::recollection)
-                    .any(|record| record.event == topic && record.scope.permits(speaker))
+                    .filter(|record| record.event == topic && record.scope.permits(speaker))
+                    .map(|record| record.kind != MemoryKind::UnverifiedRumour)
+                    .max()
             });
         self.memories
             .get(&speaker)
@@ -255,7 +260,9 @@ impl RelationshipSimulation {
             })
             .map(|record| DialogueKnowledge {
                 speaker_memory: record.clone(),
-                listener_already_knows,
+                listener_already_knows: listener_knowledge_is_confirmed.is_some_and(|confirmed| {
+                    confirmed || record.recollection().kind == MemoryKind::UnverifiedRumour
+                }),
             })
             .collect()
     }

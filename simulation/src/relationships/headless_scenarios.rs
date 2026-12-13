@@ -316,6 +316,52 @@ fn direct_broadcast_told_and_rumoured_knowledge_are_not_interchangeable() {
 }
 
 #[test]
+fn a_listener_who_only_heard_a_rumour_does_not_know_the_confirmed_account() {
+    let mut sim = city();
+    let changes = apply(
+        &mut sim,
+        0,
+        observed(
+            MARKET,
+            ResolvedVisibility::Public {
+                witnesses: BTreeSet::from([AMAL]),
+                broadcast_to: BTreeSet::new(),
+            },
+            0.7,
+        ),
+    );
+    for to in [AMAL, LEYLA] {
+        apply(
+            &mut sim,
+            1,
+            HearRumour {
+                from: NAVID,
+                to,
+                event: MARKET,
+                topic: "Nahrabad market district".into(),
+                detail: "The vendors may have met.".into(),
+            },
+        );
+    }
+    let view = sim.dialogue_knowledge_view(AMAL, LEYLA, MARKET);
+    assert_eq!(view.len(), 2);
+    assert_eq!(
+        view[0].speaker_memory.recollection().kind,
+        MemoryKind::ObjectiveWorldEvent
+    );
+    assert!(!view[0].listener_already_knows);
+    assert_eq!(
+        view[1].speaker_memory.recollection().kind,
+        MemoryKind::UnverifiedRumour
+    );
+    assert!(view[1].listener_already_knows);
+
+    sim.communicate_memory(AMAL, LEYLA, memory_for(&changes, AMAL), Tick(2))
+        .unwrap();
+    assert!(sim.dialogue_knowledge_view(AMAL, LEYLA, MARKET)[0].listener_already_knows);
+}
+
+#[test]
 fn membership_and_private_experiences_remain_scoped() {
     let mut sim = city();
     for (event, visibility) in [
