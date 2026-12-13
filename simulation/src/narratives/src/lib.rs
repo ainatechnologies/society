@@ -121,6 +121,14 @@ impl Narrative {
         self.tick
     }
 
+    pub fn player(&self) -> CitizenId {
+        self.player
+    }
+
+    pub fn cast(&self) -> Cast {
+        self.cast
+    }
+
     pub fn stage(&self) -> Stage {
         self.stage
     }

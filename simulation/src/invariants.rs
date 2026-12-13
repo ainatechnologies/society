@@ -15,6 +15,12 @@ pub fn check(w: &World) -> Vec<String> {
         }
     };
 
+    for (&player, story) in &w.first_days {
+        if !story.valid_for(w, player) {
+            fail(format!("invalid First Day scenario for {player}"));
+        }
+    }
+
     // Money.
     if w.ledger.total() != 0 {
         fail(format!(

@@ -8,6 +8,23 @@ whether she brings up future work. No route through the story is required.
 
 ## Headless contract
 
+In the engine, trusted scenario setup calls `World::start_first_day` with the
+player citizen and the authored actors' and venues' world IDs. The engine's
+current square stands in for the residential lane, and a workshop for the
+print shop. Setup does not spawn or teleport anyone; the scenario host places
+the cast via the world's location system.
+
+Server code uses `World::talk_first_day` and `World::choose_first_day` for the
+typed, in-process interactions. They validate issuer, online presence, awake
+target and actual co-location at the bound venue; no client-supplied location
+is trusted. They do not change the v1 JSON `Talk` contract. Dialogue reads
+the engine's directed social graph and, for local business news, the speaker's
+live event memories. Story outcomes update the cafe owner's world bond. The
+world save envelope includes active and completed stories and hourly steps
+apply deadlines regardless of presence.
+
+### Standalone content and state API
+
 - Create `Narrative::first_day(citizen_id, cast, tick)` per player story; load
   `Content::first_day()` once. The bundled `data/first_day.json` contains the
   fictional cast and authored lines; `Content::from_json` loads the same schema.
