@@ -11,7 +11,7 @@ use crate::commands::{authorize, CommandError, Issuer};
 use crate::economy::BusinessKind;
 use crate::ids::{BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
-use crate::narratives::memory::{self, KnowledgeSource, Memory};
+use crate::narratives::memory::KnowledgeSource;
 use crate::World;
 
 pub use society_narratives::{Choice, Stage};
@@ -38,10 +38,18 @@ pub struct SpokenLine {
     pub text: String,
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct HeardNews {
+    pub text: String,
+    pub source: KnowledgeSource,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct FirstDay {
     cast: FirstDayCast,
     story: Narrative,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    heard_news: Option<HeardNews>,
 }
 
 impl FirstDay {
@@ -173,7 +181,7 @@ fn settlement_news(
     world: &World,
     speaker: CitizenId,
     listener: CitizenId,
-) -> Option<(&'static str, Memory)> {
+) -> Option<(&'static str, KnowledgeSource)> {
     // Use a live citizen memory, not the omniscient chronicle, and never
     // confirm a non-public event to an uninformed listener.
     let subject = &world.citizens[speaker.idx()];
@@ -196,13 +204,7 @@ fn settlement_news(
             KnowledgeSource::Witnessed => KnowledgeSource::ToldBy(speaker),
             KnowledgeSource::ToldBy(_) | KnowledgeSource::Rumour => KnowledgeSource::Rumour,
         };
-        Some((text, Memory {
-            event: event.id,
-            learned_at: world.tick,
-            salience: memory.salience * 0.6,
-            source,
-            valence: event.kind.valence_for(listener) * 0.6,
-        }))
+        Some((text, source))
     })
 }
 
@@ -224,13 +226,34 @@ impl World {
             ));
         }
         let story = Narrative::first_day(id(player), cast.authored(), tick(self));
-        self.first_days.insert(player, FirstDay { cast, story });
+        self.first_days.insert(
+            player,
+            FirstDay {
+                cast,
+                story,
+                heard_news: None,
+            },
+        );
         Ok(())
     }
 
     /// Server-side scenario state; not a client view.
     pub fn first_day_stage(&self, player: CitizenId) -> Option<Stage> {
         self.first_days.get(&player).map(|day| day.story.stage())
+    }
+
+    /// The last closure report heard in First Day. It carries no world event ID:
+    /// normal citizen memories grant knowledge of an entire event.
+    pub fn first_day_heard_news(
+        &self,
+        issuer: &Issuer,
+        player: CitizenId,
+    ) -> Result<Option<&HeardNews>, CommandError> {
+        authorize(self, issuer, player)?;
+        Ok(self
+            .first_days
+            .get(&player)
+            .and_then(|day| day.heard_news.as_ref()))
     }
 
     /// Typed, in-process dialogue command. Returns only the player's conversation.
@@ -256,8 +279,11 @@ impl World {
             relationship,
         });
         let line = news
-            .map(|(text, memory)| {
-                memory::remember(&mut self.citizens[player.idx()], memory);
+            .map(|(text, source)| {
+                day.heard_news = Some(HeardNews {
+                    text: text.into(),
+                    source,
+                });
                 ("lane_business_closed", text)
             })
             .or_else(|| {

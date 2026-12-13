@@ -195,15 +195,15 @@ fn world_resolves_a_promise_offline_and_continues_identically_after_restore() {
 fn world_event_dialogue_requires_the_speakers_memory_and_respects_visibility() {
     let (mut world, issuer, player, cast) = scenario();
     place(&mut world, Location::Square, &[player, cast.neighbour]);
-    let dialogue_id = |world: &mut World| {
+    let dialogue = |world: &mut World| {
         world
             .talk_first_day(&issuer, player, cast.neighbour)
             .unwrap()
             .line
             .unwrap()
-            .id
     };
-    assert_eq!(dialogue_id(&mut world), "lane_greeting");
+    assert_eq!(dialogue(&mut world).id, "lane_greeting");
+    assert_eq!(world.first_day_heard_news(&issuer, player).unwrap(), None);
     let closed = |owner| EventKind::BusinessClosed {
         business: cast.print_shop,
         owner: Some(owner),
@@ -211,19 +211,36 @@ fn world_event_dialogue_requires_the_speakers_memory_and_respects_visibility() {
     };
     let unwitnessed = world.record_event(closed(cast.printer), Visibility::Public, 0.8);
     let private = world.record_event(closed(cast.neighbour), Visibility::Participants, 0.8);
-    assert_eq!(dialogue_id(&mut world), "lane_greeting");
+    assert_eq!(dialogue(&mut world).id, "lane_greeting");
+    assert_eq!(world.first_day_heard_news(&issuer, player).unwrap(), None);
     let shared = world.record_event(closed(cast.neighbour), Visibility::Public, 0.8);
     assert!(!world.citizen(player).knows_event(shared));
-    assert_eq!(dialogue_id(&mut world), "lane_business_closed");
+    let line = dialogue(&mut world);
+    assert_eq!(line.id, "lane_business_closed");
+    let world = load_str(&save_string(&world).unwrap()).unwrap();
+    let news = world
+        .first_day_heard_news(&issuer, player)
+        .unwrap()
+        .unwrap();
+    assert_eq!(news.source, KnowledgeSource::ToldBy(cast.neighbour));
+    assert_eq!(news.text, line.text);
+    assert!(!news
+        .text
+        .contains(&world.businesses[cast.print_shop.idx()].name));
+    assert!(!news.text.contains("test event"));
     let known = views::citizen(&world, player, true)
         .unwrap()
         .known_events
         .unwrap();
-    assert!(known
-        .iter()
-        .any(|event| event.event == shared
-            && event.source == KnowledgeSource::ToldBy(cast.neighbour)));
-    assert!(!known
-        .iter()
-        .any(|event| [unwitnessed, private].contains(&event.event)));
+    assert!(!known.iter().any(
+        |event| [unwitnessed, private, shared].contains(&event.event)
+            || event
+                .text
+                .contains(&world.businesses[cast.print_shop.idx()].name)
+            || event.text.contains("test event")
+    ));
+    assert_eq!(
+        world.first_day_heard_news(&Issuer::Ai, player),
+        Err(CommandError::NotAuthorized)
+    );
 }

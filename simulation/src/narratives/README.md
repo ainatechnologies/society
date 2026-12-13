@@ -19,7 +19,10 @@ typed, in-process interactions. They validate issuer, online presence, awake
 target and actual co-location at the bound venue; no client-supplied location
 is trusted. They do not change the v1 JSON `Talk` contract. Dialogue reads
 the engine's directed social graph and, for local business news, the speaker's
-live event memories. Story outcomes update the cafe owner's world bond. The
+live event memories. `World::first_day_heard_news` returns the last closure
+report as heard, with its source but without granting knowledge of the
+underlying event or its undisclosed details. Story outcomes update the cafe
+owner's world bond. The
 world save envelope includes active and completed stories and hourly steps
 apply deadlines regardless of presence.
 
