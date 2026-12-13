@@ -109,7 +109,7 @@ def field(points, frequency, seed):
     return value
 
 
-def bake_skin(body):
+def bake_skin(body, stubble=False):
     atlas, covered = uv_samples(body, SKIN_SIZE)
     p, rgb, dry, freckles, beard = np.split(atlas[covered], (3, 6, 7, 8), axis=1)
     pigment = field(p, 122, 971)[:, None]
@@ -118,7 +118,7 @@ def bake_skin(body):
     spots = np.maximum(0, (field(p, 820, 11213)[:, None] - .76) / .24)
     albedo = rgb * (.88 + .24 * pigment - .35 * spots * freckles)
     follicle = np.maximum(0, (field(p, 1480, 9391)[:, None] - .62) / .38) * beard
-    albedo = albedo * (1 - .42 * follicle)
+    albedo = albedo * (1 - (.70 if stubble else .42) * follicle)
     albedo = np.where(albedo < .0031308, albedo * 12.92, 1.055 * np.maximum(albedo, 0) ** (1 / 2.4) - .055)
     rough = np.clip(.40 + .17 * dry + .20 * field(p, 77, 7913)[:, None], .35, .78)
     sss = np.clip(.34 + .52 * (1 - dry) + .12 * pigment, .22, .86)

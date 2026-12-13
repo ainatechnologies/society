@@ -29,9 +29,9 @@ def render(out, views, percent, samples, asset=ASSET):
             cinematic = camera in HERO_CAMERAS
             scene.render.resolution_x, scene.render.resolution_y = (1440, 900) if cinematic else (960, 1200)
             for lighting in ("Studio", *HERO_CAMERAS):
-                bpy.data.collections[f"Hero lighting · {lighting}"].hide_render = lighting != (
-                    camera if cinematic else "Studio"
-                )
+                layer = bpy.data.collections.get(f"Hero lighting · {lighting}")
+                if layer:
+                    layer.hide_render = lighting != (camera if cinematic else "Studio")
         scene.render.filepath = str(out / f"{asset}-{camera.lower()}.png")
         bpy.ops.render.render(write_still=True)
 
@@ -102,7 +102,7 @@ def export(out, formats, asset=ASSET):
     source = Path(bpy.data.filepath).resolve()
     if source.is_relative_to(REPO):
         source = source.relative_to(REPO)
-    scatter_png = subsurface_png() if asset == ASSET else None
+    scatter_png = subsurface_png()
     scene = bpy.context.scene
     scene.frame_set(1)
     objects = list(bpy.data.collections["CHARACTER"].all_objects)
@@ -112,9 +112,6 @@ def export(out, formats, asset=ASSET):
         obj.select_set(True)
     rig, = [obj for obj in objects if obj.type == "ARMATURE"]
     bpy.context.view_layer.objects.active = rig
-    if asset == HERO:
-        for track in rig.animation_data.nla_tracks:
-            track.mute = False
     triangles = 0
     for obj in meshes:
         obj.data.calc_loop_triangles()
@@ -123,6 +120,7 @@ def export(out, formats, asset=ASSET):
             total = sum(group.weight for group in vertex.groups)
             if abs(total - 1.0) > 1e-5 or len(vertex.groups) > 4:
                 raise ValueError(f"{obj.name}/{vertex.index} has invalid skin weights: {total}")
+    sidecar_name = f"{HERO}-{SUBSURFACE_MAP}" if asset == HERO else SUBSURFACE_MAP
     data = {
         "id": asset,
         "source": source.as_posix(),
@@ -132,7 +130,7 @@ def export(out, formats, asset=ASSET):
             "original_work": "SOCIETY project asset; no separate license asserted",
         },
         "export_formats": formats,
-        "skin_subsurface_weight_map": f"textures/{SUBSURFACE_MAP}",
+        "skin_subsurface_weight_map": f"textures/{sidecar_name}",
         "polycount": {"triangles": triangles, "vertices_before_uv_splits": sum(len(m.data.vertices) for m in meshes)},
         "lods": [{"level": 0, "triangles": triangles}],
         "scale_cm": round(float(rig["height_m"]) * 100, 1),
@@ -140,22 +138,16 @@ def export(out, formats, asset=ASSET):
         "collision": "None supplied; gameplay capsule belongs to the engine character",
     }
     if asset == HERO:
-        data["author"] = "SOCIETY character workstream; adapted from the owner citizen bundle"
-        data["license"]["third_party"] = rig["source_license"]
-        data["source_bundle_asset"] = rig["source_bundle_asset"]
-        data["source_bundle_sha256"] = rig["source_bundle_sha256"]
-        del data["skin_subsurface_weight_map"]
+        data["rig"] = {"skinned_meshes": len(meshes), "bones": len(rig.data.bones)}
     with TemporaryDirectory(dir=out) as directory:
         stage = Path(directory)
         metadata = Path("metadata") / f"{asset}.json"
         (stage / metadata.parent).mkdir()
         (stage / metadata).write_text(json.dumps(data, indent=2) + "\n")
-        outputs = [metadata]
-        if scatter_png is not None:
-            sidecar = Path(data["skin_subsurface_weight_map"])
-            (stage / sidecar.parent).mkdir()
-            (stage / sidecar).write_bytes(scatter_png)
-            outputs.insert(0, sidecar)
+        sidecar = Path(data["skin_subsurface_weight_map"])
+        (stage / sidecar.parent).mkdir()
+        (stage / sidecar).write_bytes(scatter_png)
+        outputs = [sidecar, metadata]
         for fmt in dict.fromkeys(formats):
             filename = f"{asset}.{fmt}"
             path = str(stage / filename)
@@ -185,26 +177,10 @@ def export(out, formats, asset=ASSET):
     print(f"Exported {asset}: {len(meshes)} skinned meshes, {triangles} triangles")
 
 
-def verify_hero(fmt, rig, meshes):
-    assert len(rig.data.bones) == 20, "Owner deform rig did not survive export"
-    body, = [obj for obj in meshes if obj.name.startswith("Hero_Body") and obj.data.shape_keys]
-    keys = body.data.shape_keys.key_blocks
-    assert {"slim", "broad"} <= set(keys.keys())
-    assert all(any((a.co - b.co).length > .001 for a, b in zip(keys[name].data, keys[0].data))
-               for name in ("slim", "broad")), "Body shape variants were lost"
-    for clip in ("Idle", "Walk", "Sit"):
-        assert any(clip in action.name for action in bpy.data.actions), f"{fmt}: {clip} missing"
-    glasses, = [obj for obj in meshes if obj.name.startswith("Hero_Glasses")]
-    for vertex in glasses.data.vertices:
-        assert len(vertex.groups) == 1 and glasses.vertex_groups[vertex.groups[0].group].name == "Head"
-    assert body.data.color_attributes.active_color, "Hero vertex paint missing"
-
-
 def verify(out, formats, asset=ASSET):
     metadata = json.loads((out / "metadata" / f"{asset}.json").read_text())
-    if asset == ASSET:
-        scatter = bpy.data.images.load(str(out / metadata["skin_subsurface_weight_map"]))
-        assert tuple(scatter.size) == (2048, 2048), "Subsurface weight map missing or invalid"
+    scatter = bpy.data.images.load(str(out / metadata["skin_subsurface_weight_map"]))
+    assert tuple(scatter.size) == (2048, 2048), "Subsurface weight map missing or invalid"
     for fmt in formats:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         args = {"filepath": str(out / f"{asset}.{fmt}")}
@@ -226,11 +202,11 @@ def verify(out, formats, asset=ASSET):
         foot = min(extremes)
         assert abs(foot) < .003, foot
         if asset == HERO:
-            assert abs(max(extremes) * 100 - metadata["scale_cm"]) < 1.0, max(extremes)
-            verify_hero(fmt, rig, meshes)
-            print(f"Verified {fmt.upper()} hero: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
-                  f"{triangles} triangles, slim/broad morphs, Idle/Walk/Sit and head-bound glasses")
-            continue
+            assert len(rig.data.bones) == metadata["rig"]["bones"] == 163
+            assert len(meshes) == metadata["rig"]["skinned_meshes"]
+            glasses, = [obj for obj in meshes if obj.name.startswith("Hero_Glasses")]
+            assert all(len(v.groups) == 1 and glasses.vertex_groups[v.groups[0].group].name == "head"
+                       and abs(v.groups[0].weight - 1) < 1e-5 for v in glasses.data.vertices)
         assert len(rig.data.bones) >= 70
         body, = [obj for obj in meshes if obj.name.startswith("Body") and obj.data.shape_keys]
         height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
@@ -262,6 +238,8 @@ def verify(out, formats, asset=ASSET):
                 f"{fmt}: {name} RGBA texture was not re-imported into alpha"
             )
         keys = body.data.shape_keys.key_blocks
+        if asset == HERO:
+            assert len(keys) - 1 == 7, "Hero facial morphs are missing"
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
                    for key in list(keys)[1:]), "A facial morph did not survive export"
@@ -277,9 +255,11 @@ def verify(out, formats, asset=ASSET):
             assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
-        print(f"Verified {fmt.upper()}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
+        label = " hero" if asset == HERO else ""
+        glasses_label = ", head-bound glasses" if asset == HERO else ""
+        print(f"Verified {fmt.upper()}{label}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
               f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle, embedded iris, "
-              "skin albedo/roughness/normal and hair alpha; subsurface weight sidecar")
+              f"skin albedo/roughness/normal and hair alpha{glasses_label}; subsurface weight sidecar")
 
 
 def main():
