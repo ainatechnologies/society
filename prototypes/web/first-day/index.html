@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102521">
+<link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="./icon.png" type="image/png">
+<title>SOCIETY — The First Day</title>
+</head>
+<body>
+<div id="world"></div>
+<header id="hud" hidden>
+  <div class="plate brand"><small>SOCIETY / 001</small><strong id="district">Nahrabad</strong><span id="identity"></span></div>
+  <div class="metrics"><div class="plate"><small>DAY / TIME</small><strong id="clock"></strong></div><div class="plate"><small>WALLET</small><strong id="balance"></strong></div></div>
+</header>
+<aside id="objective" class="plate" hidden><small>FIRST DAY JOURNAL</small><strong id="goal"></strong><span id="bond"></span></aside>
+<div id="toast" role="status" hidden></div>
+<div id="help" hidden><kbd>WASD</kbd> Move <kbd>Drag</kbd> Look <kbd>E</kbd> Interact</div>
+<button id="prompt" hidden></button>
+<div id="touch" hidden><div id="stick" aria-label="Movement joystick"><div id="knob"></div></div></div>
+<div id="intro" class="overlay">
+  <main class="intro-card">
+    <div class="mast"><b>✦ SOCIETY</b><span>FIELD NOTES / 001</span></div>
+    <div class="edition">DARYASTAN · NAHRABAD · REEDWALL</div>
+    <h1>The <em>First</em><br>Day<span>.</span></h1>
+    <p>A lane in the old capital. A family waiting at home. A chance to make your first day your own.</p>
+    <form id="create">
+      <label for="name">YOUR NAME</label>
+      <input id="name" name="name" maxlength="24" required placeholder="e.g. Ayar" autocomplete="off">
+      <label for="background">YOUR BACKGROUND</label>
+      <select id="background" name="background"><option value="local">Old Quarter local</option><option value="newcomer">New to the capital</option><option value="apprentice">Market apprentice</option></select>
+      <button class="primary" type="submit">Begin your day <span>→</span></button>
+    </form>
+    <div class="intro-footer"><span>01 / A SMALL PROTOTYPE</span><span>✦</span></div>
+  </main>
+</div>
+<div id="dialogue" class="overlay dialogue-overlay" hidden>
+  <section class="dialogue-card" role="dialog" aria-modal="true" aria-labelledby="speaker" aria-describedby="line">
+    <div class="dialogue-head"><div><small id="role"></small><h2 id="speaker"></h2></div><button id="close" aria-label="Close dialogue">×</button></div>
+    <p id="line"></p><div id="choices"></div>
+  </section>
+</div>
+<div id="unsupported" class="overlay" hidden><main class="intro-card"><h2>3D rendering is unavailable</h2><p>Open this prototype in a browser with WebGL 2 enabled.</p></main></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
