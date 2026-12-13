@@ -380,10 +380,15 @@ fn food_supply_strained(w: &World) -> bool {
 }
 
 fn emergency_food(w: &mut World) {
+    let households = w.households.len();
+    if households == 0 {
+        return;
+    }
+    let start = (w.tick.day_index() % households as u64) as usize;
     let price = w.import_price(w.config.economy.food_import_price);
     let mut budget =
         (crate::institutions::discretionary_cash(w) / 60).min(w.municipality.last_month_spend / 50);
-    for hi in 0..w.households.len() {
+    for hi in (start..households).chain(0..start) {
         if budget < price {
             break;
         }
@@ -577,6 +582,7 @@ mod tests {
     use super::*;
     use crate::config::SimConfig;
     use crate::generator::generate;
+    use crate::time::Tick;
 
     #[test]
     fn daytime_stockout_triggers_aid_even_when_grocers_restock() {
@@ -611,5 +617,49 @@ mod tests {
         end_of_day(&mut w);
         assert!(!food_supply_strained(&w));
         assert!(w.households[0].food > 0);
+    }
+
+    #[test]
+    fn emergency_food_rotates_first_recipient_with_a_one_ration_budget() {
+        let mut w = generate(SimConfig::new(2, 60));
+        let price = w.import_price(w.config.economy.food_import_price);
+        let households = w.households.len() as u64;
+        assert!(households > 3);
+        for household in &mut w.households {
+            household.food = 1;
+        }
+        for hi in [0, 2] {
+            let household = &mut w.households[hi];
+            household.food = 0;
+            w.ledger.transfer_up_to(
+                w.tick,
+                household.account,
+                EXTERNAL,
+                Money::MAX,
+                TxReason::Import,
+            );
+        }
+        emergency_food(&mut w);
+        assert_eq!(w.municipality.spend_this_month, 0);
+
+        w.municipality.last_month_spend = price * 50;
+        for (day, recipient, skipped) in [
+            (0, 0, 2),
+            (1, 2, 0),
+            (households - 1, 0, 2),
+            (households, 0, 2),
+        ] {
+            w.tick = Tick::from_day_hour(day, 23);
+            let before = w.ledger.balance(MUNICIPALITY);
+            emergency_food(&mut w);
+            assert_eq!(w.households[recipient].food, 1, "day {day}");
+            assert_eq!(w.households[skipped].food, 0, "day {day}");
+            assert_eq!(before - w.ledger.balance(MUNICIPALITY), price);
+            w.households[recipient].food = 0;
+        }
+
+        w.households.clear();
+        emergency_food(&mut w);
+        assert_eq!(w.municipality.spend_this_month, price * 4);
     }
 }
