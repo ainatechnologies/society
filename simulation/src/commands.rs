@@ -340,7 +340,11 @@ pub fn apply(w: &mut World, issuer: &Issuer, cmd: Command) -> Result<Outcome, Co
                     "workplace is closed right now".into(),
                 ));
             }
-            if emp.last_worked_tick == Some(w.tick) {
+            if w.citizens[c.idx()]
+                .stats
+                .last_worked
+                .is_some_and(|(t, _)| t == w.tick)
+            {
                 return Err(CommandError::Unavailable("already worked this hour".into()));
             }
             if emp.hours_this_week >= crate::autonomy::MAX_WEEKLY_HOURS {

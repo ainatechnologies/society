@@ -125,7 +125,7 @@ pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
     let cit = &mut w.citizens[c.idx()];
     let emp = cit.employment.as_mut().unwrap();
     emp.hours_this_week += 1;
-    emp.last_worked_tick = Some(tick);
+    cit.stats.last_worked = Some((tick, b));
     cit.skills.add(kind.key_skill(), 0.01);
     cit.activity = Activity::Working;
     cit.location = Location::Business(b);
@@ -137,14 +137,6 @@ pub(crate) fn perform_work_hour(w: &mut World, c: CitizenId, b: BusinessId) {
 
 /// Phase 1: who is at work this hour. Returns true if the citizen is working.
 fn try_work(w: &mut World, c: CitizenId) -> bool {
-    if let Some(b) = w.citizen(c).employment.as_ref().and_then(|emp| {
-        (emp.last_worked_tick == Some(w.tick)
-            && w.businesses[emp.business.idx()].is_open_at(w.tick))
-        .then_some(emp.business)
-    }) {
-        w.businesses[b.idx()].stats.on_shift += 1;
-        return true;
-    }
     let cit = w.citizen(c);
     let Some(b) = available_worker(cit) else {
         return false;
@@ -325,23 +317,29 @@ pub fn hourly(w: &mut World) {
         .collect();
     let mut working = vec![false; n];
     for &c in &order {
+        if let Some((t, b)) = w.citizens[c.idx()].stats.last_worked {
+            if t == w.tick {
+                if w.citizens[c.idx()]
+                    .employment
+                    .as_ref()
+                    .is_some_and(|e| e.business == b)
+                    && w.businesses[b.idx()].is_open_at(w.tick)
+                {
+                    record_on_shift(w, b);
+                }
+                working[c.idx()] = true;
+                continue;
+            }
+        }
         let mode = w.citizens[c.idx()].autonomy();
+        if matches!(mode, AutonomyMode::None) {
+            continue;
+        }
         let may_work = match &mode {
             AutonomyMode::Full => true,
             AutonomyMode::Delegated(d) => d.attend_work,
             AutonomyMode::None => false,
         };
-        if matches!(mode, AutonomyMode::None) {
-            if let Some(emp) = &w.citizens[c.idx()].employment {
-                let b = emp.business;
-                if emp.last_worked_tick == Some(w.tick) && w.businesses[b.idx()].is_open_at(w.tick)
-                {
-                    w.businesses[b.idx()].stats.on_shift += 1;
-                    working[c.idx()] = true;
-                }
-            }
-            continue;
-        }
         let phase = routine(w, c, may_work);
         w.citizens[c.idx()].stats.life.routine = phase;
         if phase == RoutinePhase::Work && try_work(w, c) {

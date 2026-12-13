@@ -464,7 +464,6 @@ pub fn generate(config: SimConfig) -> World {
                 role: Role::Owner,
                 since: t,
                 hours_this_week: 0,
-                last_worked_tick: None,
             });
             cit.unemployed_since = None;
         }
@@ -545,7 +544,6 @@ fn initial_hire(w: &mut World, c: CitizenId, b: BusinessId) {
         role: Role::Staff,
         since: t,
         hours_this_week: 0,
-        last_worked_tick: None,
     });
     cit.unemployed_since = None;
     cit.stats.jobs_held += 1;

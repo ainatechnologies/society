@@ -390,7 +390,7 @@ fn online_player_can_work_shift_and_earn_wages() {
     apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
     let emp = w.citizen(me).employment.as_ref().unwrap();
     assert_eq!(emp.hours_this_week, 1);
-    assert_eq!(emp.last_worked_tick, Some(w.tick));
+    assert_eq!(w.citizen(me).stats.last_worked, Some((w.tick, biz)));
     assert_eq!(w.citizen(me).activity, Activity::Working);
     assert_eq!(w.citizen(me).location, Location::Business(biz));
 
@@ -447,6 +447,69 @@ fn online_player_can_work_shift_and_earn_wages() {
     assert_eq!(
         w.citizen(me).employment.as_ref().unwrap().hours_this_week,
         3
+    );
+
+    // Changing jobs in the same tick must not allow a second paid WorkShift in that tick.
+    let other_biz = w
+        .businesses
+        .iter()
+        .find(|b| b.id != biz && b.is_operating() && b.is_open_at(w.tick))
+        .unwrap()
+        .id;
+    apply(&mut w, &player("p1"), Command::QuitJob { citizen: me }).unwrap();
+    w.businesses[other_biz.idx()].openings = 1;
+    labor::hire(&mut w, me, other_biz);
+    let before_dup = state_hash(&w);
+    assert!(matches!(
+        apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }),
+        Err(CommandError::Unavailable(_))
+    ));
+    assert_eq!(state_hash(&w), before_dup);
+
+    // Logging the 54th weekly hour and disconnecting before step() still restores on_shift.
+    w.run_hours(1);
+    let cap_biz = w.businesses.iter().find(|b| b.id == other_biz).unwrap().id;
+    w.citizens[me.idx()]
+        .employment
+        .as_mut()
+        .unwrap()
+        .hours_this_week = 53;
+    // Cap other workers' weekly hours so on_shift reflects only this player.
+    let others: Vec<_> = w.businesses[cap_biz.idx()]
+        .employees
+        .iter()
+        .copied()
+        .chain(w.businesses[cap_biz.idx()].owner)
+        .filter(|&c| c != me)
+        .collect();
+    for c in others {
+        if let Some(emp) = w.citizens[c.idx()].employment.as_mut() {
+            emp.hours_this_week = 54;
+        }
+    }
+    apply(&mut w, &player("p1"), Command::WorkShift { citizen: me }).unwrap();
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        54
+    );
+    apply(
+        &mut w,
+        &player("p1"),
+        Command::SetPresence {
+            citizen: me,
+            online: false,
+        },
+    )
+    .unwrap();
+    w.step();
+    assert_eq!(
+        w.businesses[cap_biz.idx()].stats.on_shift,
+        1,
+        "disconnecting after logging the 54th weekly hour must keep the completed shift on_shift"
+    );
+    assert_eq!(
+        w.citizen(me).employment.as_ref().unwrap().hours_this_week,
+        54
     );
 
     // Weekly payroll pays the connected player for the hours worked.
