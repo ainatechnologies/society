@@ -40,7 +40,7 @@ pub(super) fn deliberate(w: &mut World, id: CitizenId, school: Option<BusinessId
                         .is_some_and(|owner| w.social.trust(id, owner) < -0.3)
                     || c.ambition == Ambition::Wealth
             });
-        if current.is_none() || wants_change {
+        if current.is_none() || (wants_change && c.applications_today == 0) {
             let depth = match c.fidelity {
                 Fidelity::Ambient => 1,
                 Fidelity::Persistent => 4,

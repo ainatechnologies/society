@@ -151,6 +151,35 @@ fn active_player_and_known_event_raise_fidelity_then_expire() {
 }
 
 #[test]
+fn career_change_does_not_apply_to_a_second_lower_paying_job() {
+    let mut w = world(300);
+    let id = w
+        .citizens
+        .iter()
+        .find(|c| {
+            c.employment.as_ref().is_some_and(|e| e.role == Role::Staff) && c.is_working_age(w.tick)
+        })
+        .unwrap()
+        .id;
+    w.citizens[id.idx()].fidelity = Fidelity::Important;
+    w.citizens[id.idx()].ambition = Ambition::Wealth;
+    w.citizens[id.idx()].skills.0.fill(0.0);
+    let current = w.citizen(id).employer().unwrap();
+    w.businesses[current.idx()].hourly_wage = 100;
+    let jobs = vacancies(&mut w, id, 2);
+    let (best, lower) = (jobs[0], jobs[1]);
+    w.businesses[best.idx()].hourly_wage = 2_400;
+    w.businesses[lower.idx()].hourly_wage = 500;
+    w.tick = Tick(10);
+    assert!(choices::deliberate(&mut w, id, None));
+    assert_eq!(w.businesses[best.idx()].applicants, [id]);
+    w.tick = Tick(11);
+    choices::deliberate(&mut w, id, None);
+    labor::process_applications(&mut w);
+    assert_eq!(w.citizen(id).employer(), Some(best));
+}
+
+#[test]
 fn human_actions_use_the_same_rules_without_autonomous_choices() {
     let mut w = world(100);
     let player = add_player(&mut w);
