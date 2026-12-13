@@ -202,6 +202,7 @@ function frame(now: number) {
     if (streetViewPending && !drag && !inputX && !inputY && isOnCarriageway(s.position)) {
       streetViewPending = false;
       yaw = streetYaw;
+      pitch = 0.18;
     }
     const walk: Point = open || shiftEnds ? {x:0,z:0} : {
       x:(inputX*Math.cos(yaw)+inputY*Math.sin(yaw))/magnitude,

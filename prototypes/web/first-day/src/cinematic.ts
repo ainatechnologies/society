@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 export function loadSky() {
-  return new HDRLoader().loadAsync(import.meta.env.BASE_URL+'kloppenheim_06_puresky_1k.hdr');
+  return new HDRLoader().loadAsync(import.meta.env.BASE_URL+'syferfontein_18d_clear_puresky_1k.hdr');
 }
 
 export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCamera,panorama:T.DataTexture) {
@@ -25,7 +25,7 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   panorama.mapping=T.EquirectangularReflectionMapping;
   const pmrem=new T.PMREMGenerator(renderer);
   scene.environment=pmrem.fromEquirectangular(panorama).texture;
-  scene.environmentIntensity=0.36;
+  scene.environmentIntensity=0.25;
   pmrem.dispose();
   const gold=new T.Color(0xf2cf98), blue=new T.Color(0x647ea2);
   const warmSky=new T.Color(0xffdbad), warmSun=new T.Color(0xffc07e), cool=new T.Color(0x89aafa);
@@ -38,7 +38,7 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   scene.add(sky);
   const sun=new T.DirectionalLight(warmSun,3.4);
   sun.target.position.set(-4,0,-8);
-  sun.position.copy(sun.target.position).add(new T.Vector3(0.76,0.083,0.65).multiplyScalar(75));
+  sun.position.copy(sun.target.position).add(new T.Vector3(0.77,0.32,0.56).multiplyScalar(75));
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
   Object.assign(sun.shadow.camera,{left:-48,right:48,top:22,bottom:-27,near:1,far:145});
@@ -72,7 +72,7 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
       sky.color.lerpColors(warmSky,cool,dusk);
       sun.color.lerpColors(warmSun,cool,dusk);
       sun.intensity=T.MathUtils.lerp(3.4,0.82,dusk);
-      scene.environmentIntensity=T.MathUtils.lerp(0.36,0.24,dusk);
+      scene.environmentIntensity=T.MathUtils.lerp(0.25,0.12,dusk);
     },
     setQuality(enabled:boolean) {
       cinema=enabled&&renderer.extensions.has('EXT_color_buffer_float');

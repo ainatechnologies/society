@@ -14,6 +14,6 @@ Use WASD or the arrow keys to walk, drag to orbit, and press E or click the cont
 
 The [owner's SOCIETY exports](../../../assets/exports/) supply the street, home, café, props, and four different citizen rigs with authored idle and walking clips. The lighting shifts from golden hour on the street to a cool dusk view and warm pendants inside the café. The Graphics button switches between standard rendering and cinematic ambient occlusion/antialiasing (on by default for desktop pointers, off for touch-first devices).
 
-Sky panorama: [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky), Poly Haven (CC0).
+Sky panorama: [Syferfontein 18d Clear (Pure Sky)](https://polyhaven.com/a/syferfontein_18d_clear_puresky), Poly Haven (CC0).
 
 `src/sim.ts` is a **local stand-in**, not the Rust engine or a network authority. The client reads a player view and dispatches commands; the stand-in validates transactions against an integer-paisa ledger and tracks whole-hour ticks. `ApplyForJob` accepts instantly here, `CompleteShift` is prototype-only, and `BuyGroceries`/`EatMeal` represent counter purchases. These are adapter semantics, not wire-compatible CLI payloads. Position, identity, ledger and relationships save to local storage (in-memory fallback for the current page); the clock catches up by at most one in-world day on return. Multiplayer, moderation, a production character and engine persistence are outside this prototype.

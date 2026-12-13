@@ -58,6 +58,16 @@ function dressStreetDepth(scene:T.Scene, street:T.Object3D) {
   }
   const crossing=new T.QuadraticBezierCurve3(new T.Vector3(9,5.85,-8),new T.Vector3(9,4.45,0),new T.Vector3(9,5.85,8));
   scene.add(new T.Mesh(new T.TubeGeometry(crossing,15,0.018,5),cable));
+  const foothills=new T.Shape();
+  foothills.moveTo(-70,-0.25);
+  for(const [z,height] of [[-70,15],[-57,18],[-44,15],[-34,16],[-27,13],[-15,11],[-6,9],[7,11],[17,14],[27,15],[38,18],[51,16],[62,19],[70,18]]) {
+    foothills.lineTo(z,height);
+  }
+  foothills.lineTo(70,-0.25);
+  const skyline=new T.Mesh(new T.ShapeGeometry(foothills),new T.MeshBasicMaterial({color:0x9a8c69,side:T.DoubleSide}));
+  skyline.rotation.y=-Math.PI/2;
+  skyline.position.x=124;
+  scene.add(skyline);
 }
 export async function makeWorld(host:HTMLElement) {
   const [{street,table,characters},panorama]=await Promise.all([loadArt(),loadSky()]);
