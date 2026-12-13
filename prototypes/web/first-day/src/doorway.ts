@@ -59,3 +59,10 @@ export function carveOpening(root:T.Object3D, opening:T.Box3) {
     g.dispose();
   });
 }
+
+export function openRoomDoor(street:T.Object3D, room:{door:number;opening:number;z1:number}, facadeName:string) {
+  const facade=street.getObjectByName(T.PropertyBinding.sanitizeNodeName(facadeName));
+  if(!facade) throw new Error(`Missing facade: ${facadeName}`);
+  const {door,opening,z1}=room;
+  carveOpening(facade,new T.Box3(new T.Vector3(door-opening,0.08,z1-0.48),new T.Vector3(door+opening,2.35,z1+0.46)));
+}

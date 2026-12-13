@@ -2,7 +2,7 @@ import * as T from 'three';
 import { citizens, routine, type Point, type PlayerView } from './sim';
 import { cafe, home, isInside, noticeboard } from './lane.ts';
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
-import { carveOpening } from './doorway';
+import { openRoomDoor } from './doorway';
 import { cinematic } from './cinematic';
 
 const boxGeo=new T.BoxGeometry(1,1,1);
@@ -51,8 +51,7 @@ export async function makeWorld(host:HTMLElement) {
     addBounds(new T.Box3(new T.Vector3(x0,bottom,z0),new T.Vector3(x1,top,z1)));
   const openRoom=(room:typeof home,facadeName:string)=>{
     const {x0,x1,z0,z1,door,opening,ceiling}=room;
-    const facade=street.scene.getObjectByName(facadeName)!;
-    carveOpening(facade,new T.Box3(new T.Vector3(door-opening,0.08,z1-0.48),new T.Vector3(door+opening,2.35,z1+0.46)));
+    openRoomDoor(street.scene,room,facadeName);
     wall(x0-0.23,x0+0.09,z0,z1,0,ceiling);
     wall(x1-0.09,x1+0.23,z0,z1,0,ceiling);
     wall(x0,x1,z0-0.18,z0+0.10,0,ceiling);
@@ -62,8 +61,8 @@ export async function makeWorld(host:HTMLElement) {
     wall(x0,x1,z0,z1,ceiling,ceiling+0.35);
   };
   street.scene.updateWorldMatrix(true,true);
-  openRoom(home,'bldg_home_01001');
-  openRoom(cafe,'bldg_cafe_01001');
+  openRoom(home,'bldg_home_01.001');
+  openRoom(cafe,'bldg_cafe_01.001');
   for(const prop of street.scene.children){
     const name=prop.name;
     if(/^bldg_(market|municipal|tech_hub|workshop)/.test(name)){

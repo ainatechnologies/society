@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
 import { cafe, home, homeStart, isInside } from './lane.ts';
+import { openRoomDoor } from './doorway.ts';
+
+test('authored facade openings clear the room exit without removing the adjacent wall', () => {
+  for (const [room, name, face] of [[home, 'home', -16.75], [cafe, 'cafe', -13.26]]) {
+    const street = new T.Group();
+    const facade = new T.Group();
+    facade.name = T.PropertyBinding.sanitizeNodeName(`bldg_${name}_01.001`);
+    facade.position.set(room.door, 1.5, face);
+    facade.add(new T.Mesh(new T.BoxGeometry(5, 3, 0.2)));
+    street.add(facade);
+    street.updateMatrixWorld(true);
+    const hits = x => new T.Raycaster(new T.Vector3(x, 1.2, room.z1 + 1), new T.Vector3(0, 0, -1)).intersectObject(facade).length;
+    assert.ok(hits(room.door));
+    openRoomDoor(street, room, `bldg_${name}_01.001`);
+    assert.equal(hits(room.door), 0);
+    assert.ok(hits(room.door + room.opening + 0.25));
+  }
+});
 
 test('legacy saves retain progress and enter the new map at a playable location', () => {
   const old = { ...create('Ayar', 'local').view(), version:1, position:{x:7.8,z:-8.3}, heardFamily:true, relationships:{'cit-1':2} };

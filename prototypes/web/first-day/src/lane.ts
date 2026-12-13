@@ -1,4 +1,4 @@
-export const home = { x0:-33.68, x1:-22.32, z0:-22.69, z1:-15.27, door:-28, opening:0.85, ceiling:2.93 };
+export const home = { x0:-33.68, x1:-22.32, z0:-22.69, z1:-16.68, door:-28, opening:0.85, ceiling:2.93 };
 export const cafe = { x0:4.82, x1:15.18, z0:-20.20, z1:-13.24, door:10, opening:1.12, ceiling:3.02 };
 export const noticeboard = { x:8.02, z:-11.8 };
 export const homeStart = { x:home.door, z:home.z1-2.65 };
