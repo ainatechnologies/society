@@ -1,0 +1,295 @@
+//! Authoritative simulation lifecycle and verified join boundary for the transport.
+
+use std::{path::Path, str};
+
+use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, SessionToken};
+use society_sim::{
+    citizens::{Ambition, Controller, OfflineDelegation, Sex},
+    commands::{self, Command, CommandError, Issuer, Outcome},
+    generator, ids,
+    persistence::{self, SaveEnvelope},
+    views, SimConfig, World,
+};
+use thiserror::Error;
+
+use crate::{PlayerSession, Presence, StoreError, WorldStore};
+
+const GUEST_TTL_SECONDS: i64 = 300;
+
+#[derive(Debug, Error)]
+pub enum LifecycleError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Save(#[from] persistence::PersistenceError),
+    #[error(transparent)]
+    Utf8(#[from] str::Utf8Error),
+    #[error("engine rejected command: {0}")]
+    Command(CommandError),
+    #[error("world and identity store disagree about citizen ownership")]
+    InvalidBinding,
+}
+
+pub struct CharacterProfile {
+    pub given_name: String,
+    pub family_name: String,
+    pub sex: Sex,
+    pub age_years: u32,
+    pub ambition: Ambition,
+}
+
+pub enum JoinCredential<'a> {
+    Guest {
+        credential: &'a GuestCredential,
+        profile: CharacterProfile,
+    },
+    Resume(&'a SessionToken),
+}
+
+pub struct PersistentWorld {
+    store: WorldStore,
+    world: World,
+}
+
+impl PersistentWorld {
+    pub fn open(
+        path: impl AsRef<Path>,
+        config: SimConfig,
+        now: i64,
+    ) -> Result<Self, LifecycleError> {
+        let mut store = WorldStore::open(path, now)?;
+        let saved = store.load_checkpoint()?;
+        let mut world = match saved.as_deref() {
+            Some(bytes) => persistence::load_str(str::from_utf8(bytes)?)?,
+            None => generator::generate(config),
+        };
+        let presence = store.player_presence()?;
+        let human_count = world
+            .citizens
+            .iter()
+            .filter(|citizen| !citizen.is_ai())
+            .count();
+        if presence.len() != human_count {
+            return Err(LifecycleError::InvalidBinding);
+        }
+        let mut reconciled = false;
+        for entry in presence {
+            let online = entry.presence == Presence::Online;
+            if binding_online(&world, entry.identity)? != online {
+                set_presence(&mut world, entry.identity, online)?;
+                reconciled = true;
+            }
+        }
+        if saved.is_none() || reconciled {
+            store.save_checkpoint(&checkpoint(&world)?)?;
+        }
+        Ok(Self { store, world })
+    }
+
+    /// Call only from an explicit guest enrollment flow, not as a fallback for missing join credentials.
+    pub fn issue_guest_credential(&mut self, now: i64) -> Result<GuestCredential, LifecycleError> {
+        Ok(self
+            .store
+            .issue_guest(now, now.saturating_add(GUEST_TTL_SECONDS))?)
+    }
+
+    /// Network join boundary: an issued, unused guest credential or a valid resume token is required.
+    pub fn join(
+        &mut self,
+        credential: Option<JoinCredential<'_>>,
+        now: i64,
+    ) -> Result<PlayerSession, LifecycleError> {
+        match credential.ok_or(StoreError::InvalidSession)? {
+            JoinCredential::Guest {
+                credential,
+                profile,
+            } => self.create_player(PlayerId::issue(), profile, Some((credential, now))),
+            JoinCredential::Resume(token) => {
+                let identity = self.store.identity_for_resume(token)?;
+                self.activate(identity, Some(token))
+            }
+        }
+    }
+
+    /// Only call after a trusted account provider verifies this player ID. Never dispatch from client input.
+    pub fn create_verified_player(
+        &mut self,
+        player_id: PlayerId,
+        profile: CharacterProfile,
+    ) -> Result<PlayerSession, LifecycleError> {
+        self.create_player(player_id, profile, None)
+    }
+
+    /// Only call after a trusted account provider verifies this player ID. Never dispatch from client input.
+    pub fn login_verified_player(
+        &mut self,
+        player_id: PlayerId,
+    ) -> Result<PlayerSession, LifecycleError> {
+        let entry = self
+            .store
+            .player_presence()?
+            .into_iter()
+            .find(|entry| entry.identity.player_id == player_id)
+            .ok_or(StoreError::NotRegistered)?;
+        self.activate(entry.identity, None)
+    }
+
+    fn create_player(
+        &mut self,
+        player_id: PlayerId,
+        profile: CharacterProfile,
+        guest: Option<(&GuestCredential, i64)>,
+    ) -> Result<PlayerSession, LifecycleError> {
+        let mut next = None;
+        let session = self.store.enroll::<LifecycleError>(guest, player_id, || {
+            let mut world = self.world.clone();
+            let outcome = commands::apply(
+                &mut world,
+                &Issuer::System,
+                Command::CreateCharacter {
+                    player_id: player_id.to_string(),
+                    given_name: profile.given_name,
+                    family_name: profile.family_name,
+                    sex: profile.sex,
+                    age_years: profile.age_years,
+                    ambition: profile.ambition,
+                },
+            )
+            .map_err(LifecycleError::Command)?;
+            let Outcome::CharacterCreated { citizen, .. } = outcome else {
+                return Err(LifecycleError::InvalidBinding);
+            };
+            let envelope = checkpoint(&world)?;
+            next = Some(world);
+            Ok((CitizenId(citizen.0), envelope))
+        })?;
+        self.world = next.expect("enrollment committed prepared world");
+        Ok(session)
+    }
+
+    fn activate(
+        &mut self,
+        identity: PlayerIdentity,
+        previous: Option<&SessionToken>,
+    ) -> Result<PlayerSession, LifecycleError> {
+        if binding_online(&self.world, identity)? {
+            return Err(StoreError::AlreadyOnline.into());
+        }
+        let mut next = self.world.clone();
+        set_presence(&mut next, identity, true)?;
+        let envelope = checkpoint(&next)?;
+        let session = match previous {
+            Some(token) => self.store.activate(
+                "SELECT player_id, citizen_id, online FROM players WHERE token_hash = ?1",
+                &token.fingerprint().as_slice(),
+                StoreError::InvalidSession,
+                Some(&envelope),
+            )?,
+            None => self.store.activate(
+                "SELECT player_id, citizen_id, online FROM players WHERE player_id = ?1",
+                &identity.player_id.to_string(),
+                StoreError::NotRegistered,
+                Some(&envelope),
+            )?,
+        };
+        self.world = next;
+        Ok(session)
+    }
+
+    pub fn disconnect(&mut self, token: &SessionToken, now: i64) -> Result<(), LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        let mut next = self.world.clone();
+        set_presence(&mut next, identity, false)?;
+        self.store.disconnect(token, &checkpoint(&next)?, now)?;
+        self.world = next;
+        Ok(())
+    }
+
+    pub fn set_delegation(
+        &mut self,
+        token: &SessionToken,
+        delegation: OfflineDelegation,
+    ) -> Result<(), LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        let mut next = self.world.clone();
+        apply_player(
+            &mut next,
+            identity,
+            Command::SetDelegation {
+                citizen: ids::CitizenId(identity.citizen_id.0),
+                delegation,
+            },
+        )?;
+        self.store.save_checkpoint(&checkpoint(&next)?)?;
+        self.world = next;
+        Ok(())
+    }
+
+    pub fn citizen_view(&self, token: &SessionToken) -> Result<views::CitizenView, LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        views::citizen(&self.world, ids::CitizenId(identity.citizen_id.0), true)
+            .ok_or(LifecycleError::InvalidBinding)
+    }
+
+    pub fn save_envelope(&self) -> Result<SaveEnvelope, LifecycleError> {
+        Ok(persistence::to_envelope(&self.world)?)
+    }
+
+    pub fn save(&mut self) -> Result<(), LifecycleError> {
+        self.store.save_checkpoint(&checkpoint(&self.world)?)?;
+        Ok(())
+    }
+
+    pub fn run_hours(&mut self, hours: u64) {
+        self.world.run_hours(hours);
+    }
+}
+
+fn checkpoint(world: &World) -> Result<Vec<u8>, LifecycleError> {
+    let envelope = persistence::to_envelope(world)?;
+    serde_json::to_vec(&envelope).map_err(|err| persistence::PersistenceError::from(err).into())
+}
+
+fn binding_online(world: &World, identity: PlayerIdentity) -> Result<bool, LifecycleError> {
+    match world
+        .citizens
+        .get(ids::CitizenId(identity.citizen_id.0).idx())
+        .map(|citizen| &citizen.controller)
+    {
+        Some(Controller::Human {
+            player_id, online, ..
+        }) if player_id == &identity.player_id.to_string() => Ok(*online),
+        _ => Err(LifecycleError::InvalidBinding),
+    }
+}
+
+fn set_presence(
+    world: &mut World,
+    identity: PlayerIdentity,
+    online: bool,
+) -> Result<(), LifecycleError> {
+    apply_player(
+        world,
+        identity,
+        Command::SetPresence {
+            citizen: ids::CitizenId(identity.citizen_id.0),
+            online,
+        },
+    )
+}
+
+fn apply_player(
+    world: &mut World,
+    identity: PlayerIdentity,
+    command: Command,
+) -> Result<(), LifecycleError> {
+    commands::apply(
+        world,
+        &Issuer::Player {
+            player_id: identity.player_id.to_string(),
+        },
+        command,
+    )
+    .map_err(LifecycleError::Command)?;
+    Ok(())
+}

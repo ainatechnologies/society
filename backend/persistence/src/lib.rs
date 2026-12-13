@@ -7,10 +7,12 @@ use std::{
 };
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use society_identity::{CitizenId, PlayerId, PlayerIdentity, SessionToken};
+use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, SessionToken};
 use thiserror::Error;
 
-const SCHEMA_VERSION: i64 = 1;
+pub mod engine;
+
+const SCHEMA_VERSION: i64 = 2;
 const SAVE_CHECKPOINT: &str = "INSERT INTO checkpoint (id, envelope) VALUES (1, ?1)
     ON CONFLICT(id) DO UPDATE SET envelope = excluded.envelope";
 
@@ -82,13 +84,20 @@ impl WorldStore {
         connection.pragma_update(None, "synchronous", "FULL")?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let version = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        match version {
-            0 => {
-                transaction.execute_batch(include_str!("schema.sql"))?;
-                transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            }
-            SCHEMA_VERSION => {}
-            version => return Err(StoreError::UnsupportedSchema(version)),
+        if !(0..=SCHEMA_VERSION).contains(&version) {
+            return Err(StoreError::UnsupportedSchema(version));
+        }
+        if version == 0 {
+            transaction.execute_batch(include_str!("schema.sql"))?;
+        }
+        if version < 2 {
+            transaction.execute_batch(
+                "CREATE TABLE guest_credentials (
+                    fingerprint BLOB PRIMARY KEY NOT NULL CHECK (length(fingerprint) = 32),
+                    expires_at INTEGER NOT NULL
+                ) STRICT;",
+            )?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         transaction.execute(
             "UPDATE players SET online = 0, disconnected_at = ?1 WHERE online = 1",
@@ -169,6 +178,7 @@ impl WorldStore {
             "SELECT player_id, citizen_id, online FROM players WHERE player_id = ?1",
             &player_id.to_string(),
             StoreError::NotRegistered,
+            None,
         )
     }
 
@@ -178,15 +188,90 @@ impl WorldStore {
             "SELECT player_id, citizen_id, online FROM players WHERE token_hash = ?1",
             &previous.fingerprint().as_slice(),
             StoreError::InvalidSession,
+            None,
         )
+    }
+
+    fn issue_guest(&mut self, now: i64, expires_at: i64) -> Result<GuestCredential, StoreError> {
+        let credential = GuestCredential::issue();
+        let transaction = self.connection.transaction()?;
+        transaction.execute(
+            "DELETE FROM guest_credentials WHERE expires_at <= ?1",
+            [now],
+        )?;
+        transaction.execute(
+            "INSERT INTO guest_credentials (fingerprint, expires_at) VALUES (?1, ?2)",
+            params![credential.fingerprint().as_slice(), expires_at],
+        )?;
+        transaction.commit()?;
+        Ok(credential)
+    }
+
+    fn enroll<E: From<StoreError>>(
+        &mut self,
+        guest: Option<(&GuestCredential, i64)>,
+        player: PlayerId,
+        prepare: impl FnOnce() -> Result<(CitizenId, Vec<u8>), E>,
+    ) -> Result<PlayerSession, E> {
+        let transaction = self.connection.transaction().map_err(StoreError::from)?;
+        if let Some((credential, now)) = guest {
+            let consumed = transaction
+                .execute(
+                    "DELETE FROM guest_credentials WHERE fingerprint = ?1 AND expires_at > ?2",
+                    params![credential.fingerprint().as_slice(), now],
+                )
+                .map_err(StoreError::from)?;
+            if consumed == 0 {
+                return Err(StoreError::InvalidSession.into());
+            }
+        }
+        let (citizen, envelope) = prepare()?;
+        let token = SessionToken::issue();
+        let changed = transaction
+            .execute(
+                "INSERT INTO players (player_id, citizen_id, online, token_hash)
+             VALUES (?1, ?2, 1, ?3) ON CONFLICT DO NOTHING",
+                params![
+                    player.to_string(),
+                    citizen.0,
+                    token.fingerprint().as_slice()
+                ],
+            )
+            .map_err(StoreError::from)?;
+        if changed == 0 {
+            return Err(StoreError::AlreadyBound.into());
+        }
+        transaction
+            .execute(SAVE_CHECKPOINT, [&envelope])
+            .map_err(StoreError::from)?;
+        transaction.commit().map_err(StoreError::from)?;
+        Ok(PlayerSession {
+            identity: PlayerIdentity {
+                player_id: player,
+                citizen_id: citizen,
+            },
+            token,
+        })
+    }
+
+    fn identity_for_resume(&self, token: &SessionToken) -> Result<PlayerIdentity, StoreError> {
+        self.find_session(token, false)
     }
 
     /// Resolve the engine issuer for an active connection. Never trust one supplied by a client.
     pub fn authenticate(&self, token: &SessionToken) -> Result<PlayerIdentity, StoreError> {
+        self.find_session(token, true)
+    }
+
+    fn find_session(
+        &self,
+        token: &SessionToken,
+        active_only: bool,
+    ) -> Result<PlayerIdentity, StoreError> {
         self.connection
             .query_row(
-                "SELECT player_id, citizen_id FROM players WHERE token_hash = ?1 AND online = 1",
-                [token.fingerprint().as_slice()],
+                "SELECT player_id, citizen_id FROM players WHERE token_hash = ?1 AND (?2 = 0 OR online = 1)",
+                params![token.fingerprint().as_slice(), active_only],
                 |row| {
                     let player: String = row.get(0)?;
                     Ok(PlayerIdentity {
@@ -204,6 +289,7 @@ impl WorldStore {
         query: &str,
         credential: &dyn rusqlite::ToSql,
         missing: StoreError,
+        envelope: Option<&[u8]>,
     ) -> Result<PlayerSession, StoreError> {
         let transaction = self
             .connection
@@ -228,6 +314,9 @@ impl WorldStore {
              WHERE player_id = ?2",
             params![token.fingerprint().as_slice(), player],
         )?;
+        if let Some(envelope) = envelope {
+            transaction.execute(SAVE_CHECKPOINT, [envelope])?;
+        }
         transaction.commit()?;
         Ok(PlayerSession {
             identity: PlayerIdentity {

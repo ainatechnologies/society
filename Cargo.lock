@@ -635,7 +635,9 @@ version = "0.1.0"
 dependencies = [
  "fs2",
  "rusqlite",
+ "serde_json",
  "society-identity",
+ "society-sim",
  "tempfile",
  "thiserror",
 ]
