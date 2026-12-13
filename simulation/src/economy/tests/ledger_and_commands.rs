@@ -468,12 +468,76 @@ fn groceries_and_gifts_move_cash_meals_use_pantry_and_only_system_sets_tax() {
     let resident = empty
         .add_resident(Issuer::System, Controller::Ai, 40_000)
         .unwrap();
-    rejects(
-        &mut empty,
-        Issuer::System,
-        BuyGroceries { citizen: resident },
-        CommandError::NoGroceries,
+    assert_eq!(
+        system(&mut empty, BuyGroceries { citizen: resident }),
+        Err(CommandError::NoGroceries)
     );
+    assert_eq!(empty.summary().shortage_units, 3);
+}
+
+#[test]
+fn out_of_stock_player_order_counts_as_demand_without_posting_a_sale() {
+    use EconomyCommand::*;
+    let mut world = EconomyWorld::seed_with_population(18, 0);
+    let citizen = world
+        .add_resident(
+            Issuer::System,
+            Controller::Human {
+                player_id: "shopper".into(),
+                online: true,
+                delegation: Delegation::default(),
+            },
+            50_000,
+        )
+        .unwrap();
+    let player = Issuer::Player {
+        player_id: "shopper".into(),
+    };
+    let Outcome::BusinessFounded(id) = world
+        .apply_command(
+            player.clone(),
+            FoundBusiness {
+                citizen,
+                kind: BusinessKind::RetailStore,
+                name: "Empty market".into(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!("missing business ID")
+    };
+    world
+        .set_market_conditions(
+            Issuer::System,
+            MarketConditions {
+                trade_demand_basis_points: 0,
+                resource_supply_basis_points: 0,
+            },
+        )
+        .unwrap();
+    let initial = world.business_view(id).unwrap();
+    assert_eq!(initial.inventory, 0);
+    let household = world.household_view(HouseholdId(citizen.0)).unwrap();
+    let journal_len = world.ledger().transactions().len();
+    rejects(
+        &mut world,
+        Issuer::Ai,
+        BuyGroceries { citizen },
+        CommandError::Unauthorized,
+    );
+    assert_eq!(
+        world.apply_command(player, BuyGroceries { citizen }),
+        Err(CommandError::NoGroceries)
+    );
+    assert_eq!(world.summary().shortage_units, 3);
+    assert_eq!(world.household_view(household.id).unwrap(), household);
+    assert_eq!(world.business_view(id).unwrap(), initial);
+    assert_eq!(world.ledger().transactions().len(), journal_len);
+    world.run_ticks(HOURS_PER_WEEK);
+    let updated = world.business_view(id).unwrap();
+    assert!(updated.price > initial.price);
+    assert!(updated.hourly_wage > initial.hourly_wage);
+    assert_eq!(world.summary().shortage_units, 3);
 }
 
 #[test]

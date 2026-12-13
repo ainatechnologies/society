@@ -714,8 +714,20 @@ impl EconomyWorld {
             .enumerate()
             .filter(|(_, b)| b.open && b.kind.sells_groceries() && b.inventory >= GROCERY_BASKET)
             .min_by_key(|(i, b)| (b.price, *i))
-            .map(|(i, _)| i)
-            .ok_or(CommandError::NoGroceries)?;
+            .map(|(i, _)| i);
+        let Some(index) = index else {
+            let demand = u64::from(GROCERY_BASKET);
+            self.market.shortages = self.market.shortages.saturating_add(demand);
+            if let Some(b) = self
+                .businesses
+                .iter_mut()
+                .filter(|b| b.open && b.kind.sells_groceries())
+                .min_by_key(|b| b.price)
+            {
+                b.week_unfilled = b.week_unfilled.saturating_add(demand);
+            }
+            return Err(CommandError::NoGroceries);
+        };
         let b = &self.businesses[index];
         let amount = b.price * Money::from(GROCERY_BASKET);
         let tx = self.post(h.account, b.account, amount, TxReason::GrocerySale)?;
@@ -959,21 +971,8 @@ impl EconomyWorld {
             }
             let citizen = CitizenId(index as u32);
             let h = c.household;
-            if self.households[h.0 as usize].pantry == 0
-                && self.buy_groceries(citizen) == Err(CommandError::NoGroceries)
-            {
-                self.market.shortages = self
-                    .market
-                    .shortages
-                    .saturating_add(u64::from(GROCERY_BASKET));
-                if let Some(b) = self
-                    .businesses
-                    .iter_mut()
-                    .filter(|b| b.open && b.kind.sells_groceries())
-                    .min_by_key(|b| b.price)
-                {
-                    b.week_unfilled += u64::from(GROCERY_BASKET);
-                }
+            if self.households[h.0 as usize].pantry == 0 {
+                let _ = self.buy_groceries(citizen);
             }
             let _ = self.eat_meal(citizen);
         }
