@@ -152,6 +152,14 @@ fn unclaimed_and_promised_work_resolve_offline_at_the_deadline() {
         );
         assert_eq!(state.knowledge(STRANGER, fact), None);
         assert_eq!(line(&mut state, &content, CAFE), id);
+        if collected {
+            let response = state
+                .dialogue(&content, CAFE, &mut ChaCha8Rng::seed_from_u64(42))
+                .unwrap();
+            assert!(response.text().contains("I’ve asked Navid for a spare set"));
+            assert!(!state.choose(CAFE, Choice::DeliverMenus));
+            assert_eq!(state.stage(), Stage::Missed);
+        }
         assert_eq!(
             reload(&state).knowledge(PLAYER, fact),
             Some(&Source::ToldBy(CAST.cafe_owner))

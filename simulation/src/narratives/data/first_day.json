@@ -76,7 +76,7 @@
     },
     {
       "id":"cafe_missed_collected","speaker":"leila","location":"sun_cafe","stage":"missed","priority":1,"collected_menus":true,"knowledge":{"fact":"first_day.menus_missed","source":"experienced","tell_player":true},
-      "text": "I had to write prices on scraps for lunch. You can leave those menus by the till; I’ll put them out tomorrow."
+      "text": "I had to write prices on scraps for lunch. I’ve asked Navid for a spare set for tomorrow, so don’t worry about that envelope."
     },
     {
       "id":"shop_work","role":"printer","location":"commercial_print_shop",
