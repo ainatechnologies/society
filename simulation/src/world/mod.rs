@@ -102,7 +102,7 @@ impl World {
         }
         witnesses.sort();
         witnesses.dedup();
-        for w in witnesses {
+        for &w in &witnesses {
             let involved = participants.contains(&w);
             let m = Memory {
                 event: id,
@@ -118,13 +118,18 @@ impl World {
             .counts
             .entry(kind.name().to_string())
             .or_default() += 1;
-        self.events.events.push(WorldEvent {
+        let event = WorldEvent {
             id,
             tick: self.tick,
             kind,
             visibility,
             importance,
-        });
+        };
+        self.social.register_citizens(&self.citizens, self.tick);
+        let detail = crate::narratives::chronicle::describe(self, &event);
+        self.social
+            .record_world_event(&event, witnesses.into_iter().collect(), detail);
+        self.events.events.push(event);
         id
     }
 
@@ -153,6 +158,8 @@ impl World {
 
     fn start_of_day(&mut self) {
         let t = self.tick;
+        self.social.register_citizens(&self.citizens, t);
+        self.social.tick_daily(t);
         self.apply_shocks(t.day_index());
         if t.day_index() > 0 && t.weekday() == 0 {
             labor::weekly_payroll(self);

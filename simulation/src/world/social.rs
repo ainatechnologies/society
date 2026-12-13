@@ -1,11 +1,17 @@
 //! Persistent social graph. Bonds are directional and multi-dimensional: A may respect
 //! B professionally while disliking B personally (directive section 10).
 
+use crate::citizens::{Citizen, Controller};
 use crate::ids::CitizenId;
+use crate::narratives::events::{EventKind, Visibility, WorldEvent};
+use crate::relationships::{
+    CitizenKind, RelationshipKind, RelationshipSimulation, ResolvedVisibility, SocialConsequence,
+    SocialError, SocialEvent, SocialSimulationContract, TieStatus,
+};
 use crate::time::Tick;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -67,6 +73,8 @@ impl Bond {
 pub struct SocialGraph {
     #[serde(serialize_with = "ser_bonds", deserialize_with = "de_bonds")]
     bonds: BTreeMap<(CitizenId, CitizenId), Bond>,
+    #[serde(default)]
+    relationships: RelationshipSimulation,
 }
 
 fn ser_bonds<S: Serializer>(
@@ -84,6 +92,112 @@ fn de_bonds<'de, D: Deserializer<'de>>(
 }
 
 impl SocialGraph {
+    /// Engine-only persistent memory and relationship history.
+    pub fn relationships(&self) -> &RelationshipSimulation {
+        &self.relationships
+    }
+
+    pub(super) fn register_citizens(&mut self, citizens: &[Citizen], tick: Tick) {
+        for citizen in &citizens[self.relationships.registered_citizens()..] {
+            let kind = match citizen.controller {
+                Controller::Ai => CitizenKind::AiCitizen,
+                Controller::Human { .. } => CitizenKind::HumanPlayer,
+            };
+            self.relationships
+                .apply_event(
+                    tick,
+                    SocialEvent::RegisterCitizen {
+                        citizen: citizen.id,
+                        kind,
+                    },
+                )
+                .expect("new world citizen registers once");
+        }
+    }
+
+    pub(super) fn record_world_event(
+        &mut self,
+        event: &WorldEvent,
+        witnesses: BTreeSet<CitizenId>,
+        detail: String,
+    ) {
+        let visibility = match event.visibility {
+            Visibility::Participants => ResolvedVisibility::Participants(witnesses),
+            Visibility::Household(_) => ResolvedVisibility::Household(witnesses),
+            Visibility::Workplace(_) => ResolvedVisibility::Workplace(witnesses),
+            Visibility::Public => ResolvedVisibility::Public {
+                witnesses,
+                broadcast_to: BTreeSet::new(),
+            },
+        };
+        let observed = self
+            .relationships
+            .apply_event(
+                event.tick,
+                SocialEvent::ObserveWorldEvent {
+                    id: event.id,
+                    visibility,
+                    topic: event.kind.name().into(),
+                    detail,
+                    significance: event.importance.clamp(0.0, 1.0) as f32,
+                },
+            )
+            .expect("new world event has valid witnesses and tick");
+
+        let (a, b, ending, starting) = match event.kind {
+            EventKind::BecameFriends { a, b } => (a, b, None, Some(RelationshipKind::Friendship)),
+            EventKind::StartedDating { a, b } => (a, b, None, Some(RelationshipKind::Romantic)),
+            EventKind::BrokeUp { a, b } => (a, b, Some(RelationshipKind::Romantic), None),
+            EventKind::Married { a, b } => (
+                a,
+                b,
+                Some(RelationshipKind::Romantic),
+                Some(RelationshipKind::Marriage),
+            ),
+            EventKind::Argument { a, b } => (a, b, None, None),
+            _ => return,
+        };
+        for (from, to) in [(a, b), (b, a)] {
+            for (kind, status) in [(ending, TieStatus::Former), (starting, TieStatus::Active)] {
+                if let Some(kind) = kind {
+                    match self.relationships.apply_event(
+                        event.tick,
+                        SocialEvent::SetTie {
+                            from,
+                            to,
+                            kind,
+                            status,
+                        },
+                    ) {
+                        Ok(_)
+                        | Err(
+                            SocialError::UnknownTie
+                            | SocialError::ConsentRequired
+                            | SocialError::PrivacyDenied
+                            | SocialError::Blocked,
+                        ) => {}
+                        Err(error) => panic!("invalid world relationship event: {error:?}"),
+                    }
+                }
+            }
+            if let Some(memory) = observed.iter().find_map(|change| match change {
+                SocialConsequence::MemoryRecorded { citizen, id } if *citizen == from => Some(*id),
+                _ => None,
+            }) {
+                self.relationships
+                    .apply_event(
+                        event.tick,
+                        SocialEvent::LinkSharedExperience { from, to, memory },
+                    )
+                    .expect("both participants directly witnessed the world event");
+            }
+        }
+    }
+
+    pub(super) fn tick_daily(&mut self, tick: Tick) {
+        self.relationships.tick_daily(tick);
+    }
+
     pub fn get(&self, from: CitizenId, to: CitizenId) -> Option<&Bond> {
         self.bonds.get(&(from, to))
     }
@@ -148,6 +262,7 @@ impl SocialGraph {
     /// Weekly drift: unattended acquaintances fade, strong feelings soften slowly.
     /// Family and spouses do not fade.
     pub fn decay(&mut self, now: Tick) {
+        self.relationships.tick_weekly(now);
         for b in self.bonds.values_mut() {
             if b.has(Tie::Family) || b.has(Tie::Spouse) {
                 continue;
@@ -165,5 +280,48 @@ impl SocialGraph {
                 && b.affection.abs() < 0.1
                 && b.trust.abs() < 0.1)
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::relationships::Dimensions;
+    use crate::time::{DAYS_PER_WEEK, HOURS_PER_DAY};
+
+    #[test]
+    fn world_weekly_tick_drifts_section_10_relationships() {
+        let mut world =
+            crate::generator::generate(crate::config::scenario("baseline", 1, 40).unwrap());
+        let (from, to) = (CitizenId(0), CitizenId(1));
+        world.social.register_citizens(&world.citizens, world.tick);
+        world
+            .social
+            .relationships
+            .apply_event(
+                world.tick,
+                SocialEvent::AdjustRelationship {
+                    from,
+                    to,
+                    delta: Dimensions {
+                        resentment: 0.5,
+                        ..Dimensions::default()
+                    },
+                },
+            )
+            .unwrap();
+        world.run_days(DAYS_PER_WEEK);
+        let resentment = |graph: &SocialGraph| {
+            graph
+                .relationships()
+                .relationship(from, to)
+                .unwrap()
+                .dimensions
+                .resentment
+        };
+        assert_eq!(resentment(&world.social), 0.5);
+        assert_eq!(world.tick.0, DAYS_PER_WEEK * HOURS_PER_DAY);
+        world.step();
+        assert_eq!(resentment(&world.social), 0.49);
     }
 }
