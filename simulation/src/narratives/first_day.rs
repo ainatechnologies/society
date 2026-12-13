@@ -11,7 +11,7 @@ use crate::commands::{authorize, CommandError, Issuer};
 use crate::economy::BusinessKind;
 use crate::ids::{BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
-use crate::narratives::memory::KnowledgeSource;
+use crate::narratives::memory::{self, KnowledgeSource, Memory};
 use crate::World;
 
 pub use society_narratives::{Choice, Stage};
@@ -169,7 +169,11 @@ fn social_context(world: &World, speaker: CitizenId, listener: CitizenId) -> Rel
         })
 }
 
-fn settlement_news(world: &World, speaker: CitizenId, listener: CitizenId) -> Option<&'static str> {
+fn settlement_news(
+    world: &World,
+    speaker: CitizenId,
+    listener: CitizenId,
+) -> Option<(&'static str, Memory)> {
     // Use a live citizen memory, not the omniscient chronicle, and never
     // confirm a non-public event to an uninformed listener.
     let subject = &world.citizens[speaker.idx()];
@@ -183,11 +187,22 @@ fn settlement_news(world: &World, speaker: CitizenId, listener: CitizenId) -> Op
         {
             return None;
         }
-        Some(match memory.source {
+        let text = match memory.source {
             KnowledgeSource::Witnessed => "I was there when one of the local businesses closed. It’ll be strange walking past it now.",
             KnowledgeSource::ToldBy(_) => "Someone who was there told me one of the local businesses closed.",
             KnowledgeSource::Rumour => "I heard one of the local businesses might have closed, but I haven’t checked.",
-        })
+        };
+        let source = match memory.source {
+            KnowledgeSource::Witnessed => KnowledgeSource::ToldBy(speaker),
+            KnowledgeSource::ToldBy(_) | KnowledgeSource::Rumour => KnowledgeSource::Rumour,
+        };
+        Some((text, Memory {
+            event: event.id,
+            learned_at: world.tick,
+            salience: memory.salience * 0.6,
+            source,
+            valence: event.kind.valence_for(listener) * 0.6,
+        }))
     })
 }
 
@@ -240,16 +255,22 @@ impl World {
             listener: context.listener,
             relationship,
         });
-        let line = news.map(|text| ("lane_business_closed", text)).or_else(|| {
-            day.story
-                .dialogue(
-                    CONTENT
-                        .get_or_init(|| Content::first_day().expect("bundled First Day content")),
-                    context,
-                    &mut self.rng,
-                )
-                .map(|line| (line.id(), line.text()))
-        });
+        let line = news
+            .map(|(text, memory)| {
+                memory::remember(&mut self.citizens[player.idx()], memory);
+                ("lane_business_closed", text)
+            })
+            .or_else(|| {
+                day.story
+                    .dialogue(
+                        CONTENT.get_or_init(|| {
+                            Content::first_day().expect("bundled First Day content")
+                        }),
+                        context,
+                        &mut self.rng,
+                    )
+                    .map(|line| (line.id(), line.text()))
+            });
         Ok(Conversation {
             line: line.map(|(id, text)| SpokenLine {
                 id: id.into(),

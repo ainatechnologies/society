@@ -4,8 +4,9 @@ use crate::commands::{apply, Command, CommandError, Issuer, Outcome};
 use crate::economy::BusinessKind;
 use crate::ids::CitizenId;
 use crate::narratives::events::{EventKind, Visibility};
+use crate::narratives::memory::KnowledgeSource;
 use crate::persistence::{load_str, save_string, state_hash};
-use crate::{generator, SimConfig, World};
+use crate::{generator, views, SimConfig, World};
 
 fn scenario() -> (World, Issuer, CitizenId, FirstDayCast) {
     let mut world = generator::generate(SimConfig::new(19, 100));
@@ -208,9 +209,21 @@ fn world_event_dialogue_requires_the_speakers_memory_and_respects_visibility() {
         owner: Some(owner),
         reason: "test event".into(),
     };
-    world.record_event(closed(cast.printer), Visibility::Public, 0.8);
-    world.record_event(closed(cast.neighbour), Visibility::Participants, 0.8);
+    let unwitnessed = world.record_event(closed(cast.printer), Visibility::Public, 0.8);
+    let private = world.record_event(closed(cast.neighbour), Visibility::Participants, 0.8);
     assert_eq!(dialogue_id(&mut world), "lane_greeting");
-    world.record_event(closed(cast.neighbour), Visibility::Public, 0.8);
+    let shared = world.record_event(closed(cast.neighbour), Visibility::Public, 0.8);
+    assert!(!world.citizen(player).knows_event(shared));
     assert_eq!(dialogue_id(&mut world), "lane_business_closed");
+    let known = views::citizen(&world, player, true)
+        .unwrap()
+        .known_events
+        .unwrap();
+    assert!(known
+        .iter()
+        .any(|event| event.event == shared
+            && event.source == KnowledgeSource::ToldBy(cast.neighbour)));
+    assert!(!known
+        .iter()
+        .any(|event| [unwitnessed, private].contains(&event.event)));
 }
