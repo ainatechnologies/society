@@ -29,6 +29,17 @@ on the world's authoritative worker. On open, it validates the stored
   presence and checkpoint together. The offline citizen remains in the same
   world and follows the engine's delegation policy. Use `save` periodically;
   unsaved in-memory progress is not recoverable.
+- **Gameplay:** deserialize the wire payload into `society_sim::commands::Command`
+  and call `execute` with the active session token. It derives the engine issuer
+  from the session, rejects network attempts to create characters or change
+  presence, and checkpoints an accepted command before returning. Map
+  `LifecycleError::Command` to gameplay rejections and
+  `LifecycleError::Store(StoreError::InvalidSession)` to a session rejection;
+  other storage and save errors are server failures. Serialize
+  `ExecutedCommand::outcome` and use `gift_transaction` for the multiplayer
+  gift receipt's `tx` field. The authenticated `citizen_view` and
+  `household_view` return the caller's engine views; `run_hours(1)` advances
+  one engine tick on the same world.
 
 `WorldStore` is a lower-level storage API for trusted callers only. The
 multiplayer standalone server still has its own development join path; its owner

@@ -6,6 +6,7 @@ use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, Ses
 use society_sim::{
     citizens::{Ambition, Controller, OfflineDelegation, Sex},
     commands::{self, Command, CommandError, Issuer, Outcome},
+    economy::ledger::TxReason,
     generator, ids,
     persistence::{self, SaveEnvelope},
     views, SimConfig, World,
@@ -36,6 +37,12 @@ pub struct CharacterProfile {
     pub sex: Sex,
     pub age_years: u32,
     pub ambition: Ambition,
+}
+
+#[derive(Debug)]
+pub struct ExecutedCommand {
+    pub outcome: Outcome,
+    pub gift_transaction: Option<ids::TxId>,
 }
 
 pub enum JoinCredential<'a> {
@@ -211,24 +218,74 @@ impl PersistentWorld {
         delegation: OfflineDelegation,
     ) -> Result<(), LifecycleError> {
         let identity = self.store.authenticate(token)?;
-        let mut next = self.world.clone();
-        apply_player(
-            &mut next,
+        self.execute_player(
             identity,
             Command::SetDelegation {
                 citizen: ids::CitizenId(identity.citizen_id.0),
                 delegation,
             },
         )?;
+        Ok(())
+    }
+
+    /// Apply a command as the bound player and save before returning its outcome.
+    /// Character creation and presence changes must use the session lifecycle APIs.
+    pub fn execute(
+        &mut self,
+        token: &SessionToken,
+        command: Command,
+    ) -> Result<ExecutedCommand, LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        if matches!(
+            command,
+            Command::CreateCharacter { .. } | Command::SetPresence { .. }
+        ) {
+            return Err(LifecycleError::Command(CommandError::NotAuthorized));
+        }
+        self.execute_player(identity, command)
+    }
+
+    fn execute_player(
+        &mut self,
+        identity: PlayerIdentity,
+        command: Command,
+    ) -> Result<ExecutedCommand, LifecycleError> {
+        if !binding_online(&self.world, identity)? {
+            return Err(LifecycleError::InvalidBinding);
+        }
+        let mut next = self.world.clone();
+        let gift_transaction =
+            matches!(command, Command::GiveMoney { .. }).then_some(ids::TxId(next.ledger.next_tx));
+        let outcome = apply_player(&mut next, identity, command)?;
+        let gift_transaction = next.ledger.recent.back().and_then(|tx| {
+            (Some(tx.id) == gift_transaction && tx.reason == TxReason::Gift).then_some(tx.id)
+        });
         self.store.save_checkpoint(&checkpoint(&next)?)?;
         self.world = next;
-        Ok(())
+        Ok(ExecutedCommand {
+            outcome,
+            gift_transaction,
+        })
     }
 
     pub fn citizen_view(&self, token: &SessionToken) -> Result<views::CitizenView, LifecycleError> {
         let identity = self.store.authenticate(token)?;
         views::citizen(&self.world, ids::CitizenId(identity.citizen_id.0), true)
             .ok_or(LifecycleError::InvalidBinding)
+    }
+
+    /// Resolve the household from the authenticated citizen, never a client-supplied ID.
+    pub fn household_view(
+        &self,
+        token: &SessionToken,
+    ) -> Result<views::HouseholdView, LifecycleError> {
+        let identity = self.store.authenticate(token)?;
+        let citizen = self
+            .world
+            .citizens
+            .get(ids::CitizenId(identity.citizen_id.0).idx())
+            .ok_or(LifecycleError::InvalidBinding)?;
+        views::household(&self.world, citizen.household).ok_or(LifecycleError::InvalidBinding)
     }
 
     pub fn save_envelope(&self) -> Result<SaveEnvelope, LifecycleError> {
@@ -275,14 +332,15 @@ fn set_presence(
             citizen: ids::CitizenId(identity.citizen_id.0),
             online,
         },
-    )
+    )?;
+    Ok(())
 }
 
 fn apply_player(
     world: &mut World,
     identity: PlayerIdentity,
     command: Command,
-) -> Result<(), LifecycleError> {
+) -> Result<Outcome, LifecycleError> {
     commands::apply(
         world,
         &Issuer::Player {
@@ -290,6 +348,5 @@ fn apply_player(
         },
         command,
     )
-    .map_err(LifecycleError::Command)?;
-    Ok(())
+    .map_err(LifecycleError::Command)
 }
