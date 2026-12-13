@@ -1168,6 +1168,9 @@ impl EconomyWorld {
     fn close_month(&mut self) {
         self.collect_household_costs();
         self.service_bank();
+        for index in 0..self.businesses.len() {
+            self.payroll(index);
+        }
         let mut account_index = BTreeMap::new();
         let mut statements = vec![FinancialStatement::default(); self.businesses.len()];
         for (i, b) in self.businesses.iter().enumerate() {
@@ -1226,7 +1229,7 @@ impl EconomyWorld {
                 - statement.taxes;
             let cannot_settle = b.lease_arrears > 0
                 || b.tax_arrears > 0
-                || (self.cash(account) == 0 && !b.wages_due.is_empty())
+                || !b.wages_due.is_empty()
                 || self.bank.loans.iter().any(|loan| {
                     loan.borrower == Borrower::Business(BusinessId(i as u32))
                         && loan.delinquent_months >= 3
@@ -1494,6 +1497,62 @@ impl EconomyWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn monthly_settlement_pays_wages_and_reports_them_in_the_statement() {
+        let mut world = EconomyWorld::seed_nahrabad(16);
+        world.businesses[0].wages_due.insert(CitizenId(0), 3_000);
+        world.tick = Tick(HOURS_PER_MONTH);
+        world.close_month();
+        let view = world.business_view(BusinessId(0)).unwrap();
+        assert_eq!(view.wage_arrears, 0);
+        assert_eq!(view.latest_statement.unwrap().payroll, 3_000);
+        assert!(view.open);
+    }
+
+    #[test]
+    fn recurring_unpaid_wages_trigger_insolvency_even_with_cash() {
+        let mut world = EconomyWorld::seed_with_population(16, 0);
+        world
+            .post(
+                MUNICIPALITY,
+                EXTERNAL,
+                world.cash(MUNICIPALITY),
+                TxReason::MunicipalTransfer,
+            )
+            .unwrap();
+        let employee = world
+            .add_resident(Issuer::System, Controller::Ai, Money::MAX)
+            .unwrap();
+        let h = &mut world.households[0];
+        world.properties[h.property.take().unwrap().0 as usize].tenant = None;
+        let account = world.next_funded_account(1).unwrap();
+        let premises = world.add_property(
+            PropertyUse::Commercial,
+            "district_reedwall",
+            Some(account),
+            0,
+        );
+        let mut business = Business::new(
+            "Test employer".into(),
+            BusinessKind::RetailStore,
+            employee,
+            account,
+        );
+        business.premises = Some(premises);
+        business.wages_due.insert(employee, 1);
+        world.businesses.push(business);
+
+        for month in 1..=2 {
+            world.tick = Tick(month * HOURS_PER_MONTH);
+            world.close_month();
+            let view = world.business_view(BusinessId(0)).unwrap();
+            assert_eq!(view.cash, 1);
+            assert_eq!(view.wage_arrears, 1);
+            assert_eq!(view.open, month == 1);
+        }
+        world.verify_invariants().unwrap();
+    }
 
     #[test]
     fn payroll_has_access_to_recovered_cash_only_after_depositors_are_paid() {
