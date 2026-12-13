@@ -52,6 +52,9 @@ kbd:first-child{margin-left:0}
 #stick{width:100px;height:100px;border-radius:50%;border:1px solid #f7da9b80;background:#10252181;display:grid;place-items:center;touch-action:none}
 #knob{width:42px;height:42px;border-radius:50%;background:#ffd38dd4;pointer-events:none}
 .touch-input #prompt{bottom:max(73px,calc(env(safe-area-inset-bottom) + 44px));left:auto;right:14px;transform:none;max-width:55vw}
+@media(max-height:620px){
+ body:not(.touch-input) #help{display:none}
+}
 @media(max-width:600px){
  #hud{left:10px;right:10px;top:max(10px,env(safe-area-inset-top))}
  .plate{padding:7px 9px}
