@@ -6,6 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
+import bmesh
 import bpy
 
 
@@ -78,11 +79,17 @@ def paving_proxies(footway):
         points = [tile.matrix_world @ v.co for tile in row for v in tile.data.vertices]
         low = (min(p.x for p in points), min(p.y for p in points), floor)
         high = (max(p.x for p in points), max(p.y for p in points), median(top_z(tile) for tile in row))
-        bpy.ops.mesh.primitive_cube_add(size=1, location=[(a + b) / 2 for a, b in zip(low, high)])
-        obj = bpy.context.object
+        name = f"collision_paving_row_{index:02d}"
+        mesh = bpy.data.meshes.new(name)
+        cube = bmesh.new()
+        bmesh.ops.create_cube(cube, size=1)
+        cube.to_mesh(mesh)
+        cube.free()
+        obj = bpy.data.objects.new(name, mesh)
+        obj.location = [(a + b) / 2 for a, b in zip(low, high)]
         obj.scale = [b - a for a, b in zip(low, high)]
-        obj.name = f"collision_paving_row_{index:02d}"
         obj["asset_role"] = "collision"
+        bpy.context.scene.collection.objects.link(obj)
         proxies.append(obj)
     return proxies
 
