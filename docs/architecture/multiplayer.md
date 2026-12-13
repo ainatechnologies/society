@@ -45,7 +45,8 @@ Each world has a single writer. Its `checkpoint.json` carries the contract v1 en
 (hashed bearer tokens, positions, successful command receipts). The server appends successful
 engine commands and outcomes to `audit.jsonl` in a SHA-256 chain before committing the
 checkpoint. The checkpoint's SHA-256 checksum covers its contents and audit head; it is
-written with a synced temporary file, atomic rename, and directory sync before acknowledgement.
+written with a synced temporary file and atomic rename before acknowledgement, with a directory
+sync on Unix.
 On restart the worker verifies the committed audit prefix, discards any uncommitted tail,
 then loads the verified engine save and clears stale online flags. Accepted receipts survive
 restart, so retrying a successful gift uses its original outcome instead of posting it again.

@@ -139,6 +139,7 @@ impl Store {
         serde_json::to_writer(temp.as_file_mut(), &checkpoint)?;
         temp.as_file().sync_all()?;
         temp.persist(self.dir.join("checkpoint.json"))?;
+        #[cfg(unix)]
         File::open(&self.dir)?.sync_all()?;
         Ok(())
     }
