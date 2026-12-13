@@ -10,14 +10,15 @@
     "glb",
     "fbx"
   ],
+  "skin_subsurface_weight_map": "textures/Citizen_Skin_Subsurface.png",
   "polycount": {
-    "triangles": 99444,
-    "vertices_before_uv_splits": 58053
+    "triangles": 76856,
+    "vertices_before_uv_splits": 46533
   },
   "lods": [
     {
       "level": 0,
-      "triangles": 99444
+      "triangles": 76856
     }
   ],
   "scale_cm": 176.0,

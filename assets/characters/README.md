@@ -5,8 +5,9 @@ Adeel is a fictional 24-year-old Daryastani from Nahrabad. His cotton kurta, und
 | File | Purpose |
 | --- | --- |
 | `nahrabad-citizen-01.blend` | Editable source, skinned character, a 48-frame/24 fps idle, facial morphs, and four review cameras |
-| `nahrabad-citizen-01.glb` | glTF 2.0 interchange; embedded iris, painted complexion, rig, morphs and idle clip |
+| `nahrabad-citizen-01.glb` | glTF 2.0 interchange; embedded iris, skin and groom textures, rig, morphs and idle clip |
 | `nahrabad-citizen-01.fbx` | FBX interchange for Skeletal Mesh and Animation import |
+| `textures/Citizen_Skin_Subsurface.png` | Baked subsurface weight for engine material setup |
 | `metadata/nahrabad-citizen-01.json` | Export metadata and triangle count |
 | `source/makehuman-cc0.zip` | Pinned CC0 data for rebuilding; no MakeHuman application or network access required |
 
@@ -26,7 +27,9 @@ blender -b review/character/nahrabad-citizen-01.blend --python-exit-code 1 \
   --python tools/blender/character_pipeline.py -- --out review/character render
 ```
 
-The round-trip check imports both formats into fresh Blender scenes, checking the expected skeleton, vertex colors, embedded iris, facial targets, idle, triangle count and meter scale, and rejects leaked studio/fitting objects. It also checks the FBX brown diffuse fallback and the GLB skin roughness factor of 0.57. The Blender skin shader layers subsurface scattering, regional specular variation, pore-scale bump and subtle pigment variation over the painted complexion. Interchange files use portable PBR factors, complexion vertex color and the embedded eye map; the procedural skin and textile details are not baked into their own maps.
+The round-trip check imports both formats into fresh Blender scenes and checks skeleton, facial targets, idle, triangle count, scale, embedded iris, skin textures, and hair alpha. The Blender source packs the self-authored UV bakes: skin albedo (regional redness, stubble, eye socket shade and freckles), roughness, tangent-space pore normals, and a subsurface weight map. GLB and FBX embed albedo, roughness and normal textures; the export also writes `textures/Citizen_Skin_Subsurface.png`. Neither format provides a portable skin subsurface-weight slot. Import this map as linear data and connect it to your skin shader's subsurface weight (Blender uses a 0.29 multiplier). FBX consumers with Phong-only materials may also need to remap the roughness texture from its shininess slot.
+
+The groom uses head-weighted UV hair cards and a scalp-tinted alpha fade. Use double-sided alpha/dithered rendering for the groom materials; in FBX consumers check their opacity convention. Kurta and trouser folds are modeled into the skinned meshes, with packed cotton and twill weave normal maps on the main garment surfaces. The folds are authored in the rest shape, not simulated at runtime.
 
 ## Customization and integration
 
