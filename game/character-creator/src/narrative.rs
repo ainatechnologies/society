@@ -40,14 +40,15 @@ pub fn suggest_origin(
     let (mut cues, origin) = (Vec::new(), &mut draft.origin);
     let has = |phrase: &[&str]| words.windows(phrase.len()).any(|window| window == phrase);
     let mut ages = lowercase
-        .split(['.', '!', '?', ';', '\n'])
+        .split(['.', '!', '?', ';', ',', '\n'])
         .flat_map(character_ages);
-    if let Some(age) = ages.next().filter(|first| ages.all(|age| age == *first)) {
-        draft.identity.age = age
-            .parse::<u8>()
-            .ok()
-            .filter(|age| ADULT_AGES.contains(age))
-            .ok_or(CreationError::AgeOutOfRange)?;
+    if let Some(age) = ages
+        .next()
+        .filter(|first| ages.all(|age| age == *first))
+        .and_then(|age| age.parse::<u8>().ok())
+        .filter(|age| ADULT_AGES.contains(age))
+    {
+        draft.identity.age = age;
         cues.push(NarrativeCue::Age);
     }
 
@@ -155,8 +156,9 @@ fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
         }
         let first_person =
             words[..index].ends_with(&["i", "am"]) || words[..index].ends_with(&["i", "m"]);
-        let subjectless = index == 0 && words[1..].starts_with(&["years", "old"]);
-        (first_person || subjectless).then_some(word)
+        let suffix = &words[index + 1..];
+        let explicit_age = suffix.starts_with(&["years", "old"]) && (first_person || index == 0);
+        (explicit_age || (first_person && suffix.is_empty())).then_some(word)
     })
 }
 

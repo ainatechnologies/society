@@ -227,10 +227,9 @@ fn narrative_ambiguity_and_invalid_drafts_do_not_override_world_or_allocation() 
             budget: 40,
         })
     );
-    assert_eq!(
-        suggest_origin("I am 16 years old", draft.clone(), &world),
-        Err(CreationError::AgeOutOfRange)
-    );
+    let underage = suggest_origin("I am 16 years old", draft.clone(), &world).unwrap();
+    assert_eq!(underage.draft.identity.age, draft.identity.age);
+    assert!(!underage.recognized_cues.contains(&NarrativeCue::Age));
     draft.origin.family_circumstances = FamilyCircumstances::WorkshopFamily;
     assert_eq!(
         create_character(draft, &world),
@@ -255,6 +254,20 @@ fn narrative_ages_only_describe_the_player_character() {
         let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
         assert_eq!(suggestion.draft.identity.age, age);
         assert!(suggestion.recognized_cues.contains(&NarrativeCue::Age));
+    }
+}
+
+#[test]
+fn narrative_ignores_numbers_with_non_age_units() {
+    let (draft, world) = fixture();
+    for description in [
+        "I am 5 feet tall and want to start a business.",
+        "I am 21 centimetres taller and want to start a business.",
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert_eq!(suggestion.draft.identity.age, draft.identity.age);
+        assert!(!suggestion.recognized_cues.contains(&NarrativeCue::Age));
+        assert_eq!(suggestion.draft.origin.ambitions, [Ambition::StartBusiness]);
     }
 }
 
