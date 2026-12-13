@@ -58,11 +58,7 @@ impl Store {
     pub(crate) fn open(
         dir: &Path,
     ) -> Result<(Self, Option<(SaveEnvelope, TransportState)>), BoxError> {
-        let mut builder = DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        builder.mode(0o700);
-        builder.create(dir)?;
+        create_storage_dir(dir)?;
         #[cfg(unix)]
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
         let lock = OpenOptions::new()
@@ -169,6 +165,31 @@ impl Store {
             self.audit.sync_all()?;
         }
         Ok(())
+    }
+}
+
+fn create_storage_dir(dir: &Path) -> io::Result<()> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    let parent = dir
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if parent != dir {
+        create_storage_dir(parent)?;
+    }
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    match builder.create(dir) {
+        Ok(()) => {
+            #[cfg(unix)]
+            File::open(parent)?.sync_all()?;
+            Ok(())
+        }
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        Err(err) => Err(err),
     }
 }
 
