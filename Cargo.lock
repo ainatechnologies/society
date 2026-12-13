@@ -670,11 +670,13 @@ dependencies = [
 name = "society-multiplayer"
 version = "0.1.0"
 dependencies = [
- "fs2",
  "futures-util",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "society-identity",
+ "society-persistence",
  "society-sim",
  "tempfile",
  "tokio",

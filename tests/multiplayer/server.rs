@@ -1,17 +1,27 @@
-use std::{collections::BTreeMap, fs, net::SocketAddr, path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{BufRead, BufReader},
+    net::SocketAddr,
+    path::Path,
+    process::{Child, Command, Stdio},
+    time::Duration,
+};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use society_multiplayer::{
-    engine::{CitizenId, EngineView, SaveEnvelope},
+    engine::{CitizenId, EngineView},
     protocol::{
-        ClientMessage, ErrorCode, Intent, Position, Receipt, ServerMessage, INTEREST_RADIUS,
-        MAX_CLIENT_FRAME, MAX_SERVER_FRAME, VERSION,
+        ClientMessage, ErrorCode, GuestJoin, Intent, Position, Receipt, ServerMessage,
+        INTEREST_RADIUS, MAX_CLIENT_FRAME, MAX_SERVER_FRAME, VERSION,
     },
     Server, DEFAULT_WORLD,
 };
 use society_sim::{
-    citizens::Controller, economy::ledger::TxReason, generator, invariants, persistence, SimConfig,
+    citizens::{Ambition, Controller, Sex},
+    economy::ledger::TxReason,
+    generator, invariants, persistence, SimConfig,
 };
 use tokio::{io::AsyncWriteExt, net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
 use tokio_util::codec::{Framed, LengthDelimitedCodec};
@@ -82,7 +92,37 @@ fn hello(world: Option<&str>, resume_token: Option<Uuid>) -> ClientMessage {
         version: VERSION,
         world: world.map(str::to_owned),
         resume_token,
+        guest: None,
     }
+}
+
+fn guest(path: &Path, world: &str) -> GuestJoin {
+    GuestJoin {
+        credential: Server::issue_guest(path, world).unwrap().parse().unwrap(),
+        given_name: "Farzaneh".to_owned(),
+        family_name: "Daryani".to_owned(),
+        sex: Sex::Female,
+        age_years: 25,
+        ambition: Ambition::Service,
+    }
+}
+
+fn enroll(world: Option<&str>, guest: GuestJoin) -> ClientMessage {
+    ClientMessage::Hello {
+        version: VERSION,
+        world: world.map(str::to_owned),
+        resume_token: None,
+        guest: Some(guest),
+    }
+}
+
+fn database(path: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open(path.join(DEFAULT_WORLD).join("world.sqlite")).unwrap()
+}
+
+fn audit_count(db: &rusqlite::Connection) -> i64 {
+    db.query_row("SELECT COUNT(*) FROM command_audit", [], |row| row.get(0))
+        .unwrap()
 }
 
 struct Client {
@@ -94,9 +134,13 @@ struct Client {
 }
 
 impl Client {
-    async fn join(addr: SocketAddr, world: Option<&str>, token: Option<Uuid>) -> Self {
+    async fn join(addr: SocketAddr, message: ClientMessage) -> Self {
+        let ClientMessage::Hello { world, .. } = &message else {
+            panic!("expected hello");
+        };
+        let expected = world.as_deref().unwrap_or(DEFAULT_WORLD);
         let mut socket = connect(addr).await;
-        write(&mut socket, hello(world, token)).await;
+        write(&mut socket, &message).await;
         let ServerMessage::Welcome {
             citizen,
             resume_token,
@@ -106,7 +150,7 @@ impl Client {
         else {
             panic!("expected welcome")
         };
-        assert_eq!(world.unwrap_or(DEFAULT_WORLD), actual);
+        assert_eq!(expected, actual);
         assert_eq!(VERSION, version);
         let mut client = Self {
             socket,
@@ -238,12 +282,15 @@ fn gift(from: CitizenId, to: CitizenId, amount: i64) -> Intent {
 async fn clients_share_authoritative_world_and_recover() {
     let data = tempfile::tempdir().unwrap();
     let worlds = vec!["Sarvan".to_owned()];
+    let [a_guest, b_guest, c_guest, d_guest] =
+        std::array::from_fn(|_| guest(data.path(), DEFAULT_WORLD));
+    let isolated_guest = guest(data.path(), "Sarvan");
     let server = Running::start(data.path(), worlds.clone()).await;
     let (mut a, mut b, mut c, mut d) = tokio::join!(
-        Client::join(server.addr, None, None),
-        Client::join(server.addr, None, None),
-        Client::join(server.addr, None, None),
-        Client::join(server.addr, None, None),
+        Client::join(server.addr, enroll(None, a_guest)),
+        Client::join(server.addr, enroll(None, b_guest)),
+        Client::join(server.addr, enroll(None, c_guest)),
+        Client::join(server.addr, enroll(None, d_guest)),
     );
     let mut expected = [a.citizen, b.citizen, c.citizen, d.citizen];
     expected.sort_unstable();
@@ -260,7 +307,7 @@ async fn clients_share_authoritative_world_and_recover() {
     assert_eq!(c.balance(), initial);
     assert_eq!(d.balance(), initial);
     let amount = initial * 4 / 5;
-    let isolated = Client::join(server.addr, Some("Sarvan"), None).await;
+    let isolated = Client::join(server.addr, enroll(Some("Sarvan"), isolated_guest)).await;
     assert_eq!(
         isolated.nearby.keys().copied().collect::<Vec<_>>(),
         vec![isolated.citizen]
@@ -373,7 +420,8 @@ async fn clients_share_authoritative_world_and_recover() {
     let token = a.token;
     drop(a);
     b.until(|client| !client.nearby.contains_key(&a_id)).await;
-    let a = Client::join(server.addr, None, Some(token)).await;
+    let a = Client::join(server.addr, hello(None, Some(token))).await;
+    assert_ne!(a.token, token);
     assert_eq!(a.citizen, a_id);
     assert_eq!(a.balance(), initial - amount);
     assert_eq!(
@@ -386,10 +434,14 @@ async fn clients_share_authoritative_world_and_recover() {
     assert_eq!(a.you.as_ref().unwrap().citizen["online"], true);
     server.stop().await;
 
-    let checkpoint = data.path().join(DEFAULT_WORLD).join("checkpoint.json");
-    let bytes = fs::read(&checkpoint).unwrap();
-    let stored: Value = serde_json::from_slice(&bytes).unwrap();
-    let saved = &stored["body"]["engine"];
+    let token = a.token;
+    let db = database(data.path());
+    let bytes: Vec<u8> = db
+        .query_row("SELECT envelope FROM checkpoint WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let saved: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(saved["format"], "society-save");
     assert_eq!(saved["format_version"], persistence::FORMAT_VERSION);
     let world = persistence::load_str(&saved.to_string()).unwrap();
@@ -421,15 +473,10 @@ async fn clients_share_authoritative_world_and_recover() {
         ));
     }
 
-    let audit = data.path().join(DEFAULT_WORLD).join("audit.jsonl");
-    let original_audit = fs::read_to_string(&audit).unwrap();
-    assert!(original_audit.contains("\"issuer\":{\"player_id\":"));
-    assert_eq!(original_audit.matches("\"type\":\"GiveMoney\"").count(), 2);
-    let mut append = fs::OpenOptions::new().append(true).open(&audit).unwrap();
-    std::io::Write::write_all(&mut append, b"unfinished audit record").unwrap();
-    drop(append);
+    assert_eq!(audit_count(&db), 2);
+    drop(db);
     let server = Running::start(data.path(), worlds).await;
-    let mut a = Client::join(server.addr, None, Some(token)).await;
+    let mut a = Client::join(server.addr, hello(None, Some(token))).await;
     assert_eq!(a.citizen, a_id);
     assert_eq!(
         a.nearby[&a_id],
@@ -452,40 +499,58 @@ async fn clients_share_authoritative_world_and_recover() {
         }
     ));
     assert_eq!(a.balance(), initial - amount);
-    let isolated = Client::join(server.addr, Some("Sarvan"), Some(isolated.token)).await;
+    let isolated = Client::join(server.addr, hello(Some("Sarvan"), Some(isolated.token))).await;
     assert_eq!(isolated.balance(), initial);
     server.stop().await;
 
-    let original = fs::read(&checkpoint).unwrap();
+    let db = database(data.path());
+    assert_eq!(audit_count(&db), 2);
+    let original: Vec<u8> = db
+        .query_row("SELECT envelope FROM checkpoint WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
     let mut tampered: Value = serde_json::from_slice(&original).unwrap();
-    tampered["body"]["engine"]["world"]["tick"] = json!(999);
-    fs::write(&checkpoint, serde_json::to_vec(&tampered).unwrap()).unwrap();
+    tampered["world"]["tick"] = json!(999);
+    db.execute(
+        "UPDATE checkpoint SET envelope = ?1",
+        [serde_json::to_vec(&tampered).unwrap()],
+    )
+    .unwrap();
+    drop(db);
     let invalid = Server::bind(
         "127.0.0.1:0".parse().unwrap(),
         data.path().to_owned(),
         vec![],
     )
     .await;
-    assert!(matches!(invalid, Err(err) if err.to_string().contains("checkpoint checksum")));
-    fs::write(&checkpoint, original).unwrap();
-    let audit_text = fs::read_to_string(&audit).unwrap();
-    assert!(!audit_text.contains("unfinished audit record"));
-    fs::write(&audit, audit_text.replacen("GiveMoney", "TakeMoney", 1)).unwrap();
+    assert!(matches!(invalid, Err(err) if err.to_string().contains("state hash mismatch")));
+    let db = database(data.path());
+    db.execute("UPDATE checkpoint SET envelope = ?1", [original])
+        .unwrap();
+    drop(db);
+    let positions = data.path().join(DEFAULT_WORLD).join("positions.json");
+    let mut tampered: Value = serde_json::from_slice(&fs::read(&positions).unwrap()).unwrap();
+    tampered["positions"][a_id.0.to_string()]["x"] = json!(999);
+    fs::write(&positions, serde_json::to_vec(&tampered).unwrap()).unwrap();
     let invalid = Server::bind(
         "127.0.0.1:0".parse().unwrap(),
         data.path().to_owned(),
         vec![],
     )
     .await;
-    assert!(matches!(invalid, Err(err) if err.to_string().contains("audit chain mismatch")));
+    assert!(
+        matches!(invalid, Err(err) if err.to_string().contains("position checkpoint checksum"))
+    );
 }
 
 #[tokio::test]
-async fn handshake_requires_protocol_v2() {
+async fn handshake_requires_v3_and_an_issued_credential() {
     let data = tempfile::tempdir().unwrap();
+    let issued = guest(data.path(), DEFAULT_WORLD);
     let server = Running::start(data.path(), vec![]).await;
     let mut socket = connect(server.addr).await;
-    write(&mut socket, json!({"type": "hello", "version": 1})).await;
+    write(&mut socket, json!({"type": "hello", "version": 2})).await;
     assert!(matches!(
         read(&mut socket).await,
         ServerMessage::Rejected {
@@ -493,18 +558,43 @@ async fn handshake_requires_protocol_v2() {
             ..
         }
     ));
-    let mut socket = connect(server.addr).await;
-    write(&mut socket, json!({"type": "hello", "version": 2})).await;
-    assert!(matches!(
-        read(&mut socket).await,
-        ServerMessage::Welcome { version: 2, .. }
-    ));
+    let unissued = GuestJoin {
+        credential: Uuid::new_v4(),
+        ..issued.clone()
+    };
+    for message in [hello(None, None), enroll(None, unissued)] {
+        let mut socket = connect(server.addr).await;
+        write(&mut socket, message).await;
+        assert!(matches!(
+            read(&mut socket).await,
+            ServerMessage::Rejected {
+                code: ErrorCode::InvalidSession,
+                ..
+            }
+        ));
+    }
+    let client = Client::join(server.addr, enroll(None, issued.clone())).await;
+    assert_eq!(
+        client.you.as_ref().unwrap().citizen["name"],
+        "Farzaneh Daryani"
+    );
+    for (message, expected) in [
+        (enroll(None, issued), ErrorCode::InvalidSession),
+        (hello(None, Some(client.token)), ErrorCode::AlreadyJoined),
+    ] {
+        let mut socket = connect(server.addr).await;
+        write(&mut socket, message).await;
+        assert!(
+            matches!(read(&mut socket).await, ServerMessage::Rejected { code, .. } if code == expected)
+        );
+    }
     server.stop().await;
 }
 
 #[tokio::test]
 async fn transport_enforces_frame_size_and_rate() {
     let data = tempfile::tempdir().unwrap();
+    let credential = guest(data.path(), DEFAULT_WORLD);
     let server = Running::start(data.path(), vec![]).await;
     let mut socket = connect(server.addr).await;
     socket
@@ -519,7 +609,7 @@ async fn transport_enforces_frame_size_and_rate() {
             ..
         }
     ));
-    let mut client = Client::join(server.addr, None, None).await;
+    let mut client = Client::join(server.addr, enroll(None, credential)).await;
     let ping = serde_json::to_vec(&ClientMessage::Ping).unwrap();
     let mut burst = Vec::new();
     for _ in 0..64 {
@@ -552,8 +642,8 @@ async fn persistence_is_private() {
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&world), 0o700);
-    assert_eq!(mode(&world.join("checkpoint.json")), 0o600);
-    assert_eq!(mode(&world.join("audit.jsonl")), 0o600);
+    assert_eq!(mode(&world.join("positions.json")), 0o600);
+    assert_eq!(mode(&world.join("world.sqlite")), 0o600);
     server.stop().await;
 }
 
@@ -561,7 +651,7 @@ async fn persistence_is_private() {
 fn engine_rejects_corrupt_state_hash() {
     let mut world = generator::generate(SimConfig::new(42, 16));
     world.step();
-    let mut invalid: SaveEnvelope = persistence::to_envelope(&world).unwrap();
+    let mut invalid = persistence::to_envelope(&world).unwrap();
     let valid = persistence::load_str(&serde_json::to_string(&invalid).unwrap()).unwrap();
     assert_eq!(valid.tick.0, 1);
     invalid.state_hash = "0000000000000000".to_owned();
@@ -574,13 +664,16 @@ fn engine_rejects_corrupt_state_hash() {
 #[tokio::test]
 async fn checkpoint_failure_stops_server_with_error() {
     let data = tempfile::tempdir().unwrap();
+    let credential = guest(data.path(), DEFAULT_WORLD);
     let server = Running::start(data.path(), vec![]).await;
-    let checkpoint = data.path().join(DEFAULT_WORLD).join("checkpoint.json");
+    let mut client = Client::join(server.addr, enroll(None, credential)).await;
+    let checkpoint = data.path().join(DEFAULT_WORLD).join("positions.json");
     fs::remove_file(&checkpoint).unwrap();
     fs::create_dir(&checkpoint).unwrap();
 
-    let mut socket = connect(server.addr).await;
-    write(&mut socket, hello(None, None)).await;
+    client
+        .send(Uuid::new_v4(), Intent::Move { dx: 1, dy: 0 })
+        .await;
     let error = timeout(Duration::from_secs(5), server.task)
         .await
         .expect("server did not shut down after the checkpoint failed")
@@ -592,19 +685,26 @@ async fn checkpoint_failure_stops_server_with_error() {
 #[tokio::test]
 async fn a_world_without_vacant_housing_still_resumes_players() {
     let data = tempfile::tempdir().unwrap();
+    let first = guest(data.path(), DEFAULT_WORLD);
+    let credentials: Vec<_> = (0..128)
+        .map(|_| guest(data.path(), DEFAULT_WORLD))
+        .collect();
     let server = Running::start(data.path(), vec![]).await;
-    let existing = Client::join(server.addr, None, None).await;
-    for _ in 0..128 {
+    let existing = Client::join(server.addr, enroll(None, first)).await;
+    let token = existing.token;
+    let citizen = existing.citizen;
+    drop(existing);
+    for credential in credentials {
         let mut socket = connect(server.addr).await;
-        write(&mut socket, hello(None, None)).await;
+        write(&mut socket, enroll(None, credential)).await;
         match read(&mut socket).await {
             ServerMessage::Welcome { .. } => {}
             ServerMessage::Rejected {
                 code: ErrorCode::WorldFull,
                 ..
             } => {
-                let resumed = Client::join(server.addr, None, Some(existing.token)).await;
-                assert_eq!(resumed.citizen, existing.citizen);
+                let resumed = Client::join(server.addr, hello(None, Some(token))).await;
+                assert_eq!(resumed.citizen, citizen);
                 server.stop().await;
                 return;
             }
@@ -612,4 +712,90 @@ async fn a_world_without_vacant_housing_still_resumes_players() {
         }
     }
     panic!("expected the generated world to run out of housing");
+}
+
+struct ServerProcess(Child);
+
+impl ServerProcess {
+    fn start(path: &Path) -> (Self, SocketAddr) {
+        let mut process = Self(
+            Command::new(env!("CARGO_BIN_EXE_society-multiplayer"))
+                .arg("127.0.0.1:0")
+                .arg(path)
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut line = String::new();
+        let mut output = BufReader::new(process.0.stderr.take().unwrap());
+        output.read_line(&mut line).unwrap();
+        let addr = line
+            .trim()
+            .strip_prefix("multiplayer listening on ")
+            .unwrap_or_else(|| panic!("server failed to start: {line}"))
+            .parse()
+            .unwrap();
+        (process, addr)
+    }
+}
+
+impl Drop for ServerProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[tokio::test]
+async fn committed_gift_retries_after_process_crash_without_reading_the_ack() {
+    let data = tempfile::tempdir().unwrap();
+    let a_guest = guest(data.path(), DEFAULT_WORLD);
+    let b_guest = guest(data.path(), DEFAULT_WORLD);
+    let (process, addr) = ServerProcess::start(data.path());
+    let (mut a, mut b) = tokio::join!(
+        Client::join(addr, enroll(None, a_guest)),
+        Client::join(addr, enroll(None, b_guest)),
+    );
+    let (a_id, b_id) = (a.citizen, b.citizen);
+    let (a_token, b_token) = (a.token, b.token);
+    let (a_initial, b_initial) = (a.balance(), b.balance());
+    let request = Uuid::new_v4();
+    a.send(request, gift(a_id, b_id, 10)).await;
+    b.until(|client| client.balance() == b_initial + 10).await;
+    drop(process);
+    drop((a, b));
+
+    let db = database(data.path());
+    assert_eq!(audit_count(&db), 1);
+    let stored: Vec<u8> = db
+        .query_row(
+            "SELECT receipt FROM command_receipts WHERE request_id = ?1",
+            [request.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let stored: Value = serde_json::from_slice(&stored).unwrap();
+    drop(db);
+
+    let server = Running::start(data.path(), vec![]).await;
+    let (mut a, b) = tokio::join!(
+        Client::join(server.addr, hello(None, Some(a_token))),
+        Client::join(server.addr, hello(None, Some(b_token))),
+    );
+    assert_eq!(a.citizen, a_id);
+    assert_eq!(b.citizen, b_id);
+    a.send(request, gift(a_id, b_id, 10)).await;
+    let ServerMessage::Accepted {
+        receipt: Receipt::Engine { outcome },
+        ..
+    } = a.result(request).await
+    else {
+        panic!("committed command did not replay");
+    };
+    assert!(stored["gift_transaction"].is_u64());
+    assert_eq!(outcome["tx"], stored["gift_transaction"]);
+    assert_eq!(a.balance(), a_initial - 10);
+    assert_eq!(b.balance(), b_initial + 10);
+    server.stop().await;
+    assert_eq!(audit_count(&database(data.path())), 1);
 }

@@ -1,8 +1,10 @@
 # SOCIETY multiplayer development server
 
-With Rust 1.89 or newer, run from the repository root:
+With Rust 1.89 or newer, run from the repository root. Before starting the server, issue a
+single-use credential for each guest from a trusted operator terminal:
 
 ```sh
+cargo run -p society-multiplayer -- issue-guest backend/multiplayer/worlds Nahrabad
 cargo run -p society-multiplayer -- 127.0.0.1:7440 backend/multiplayer/worlds
 cargo test -p society-multiplayer
 ```
@@ -11,13 +13,24 @@ The arguments are bind address, data directory, then optional additional world n
 `Sarvan`). The executable defaults to loopback on port 7440 and a `worlds` directory relative to
 where it runs. The default persistent world is Nahrabad, capital of the Republic of Daryastan.
 
-## Protocol v2
+The issuer prints a private credential valid for five minutes in that world only. Stop the server
+before issuing credentials: the persistence store enforces a single owner. Deliver credentials
+privately. The TCP server does not issue credentials.
+
+## Protocol v3
 
 Each TCP frame is a four-byte unsigned big-endian payload length followed by UTF-8 JSON.
-The first frame is `{"type":"hello","version":2}`. Version 1 clients are rejected. Optionally send `world` and, to recover
-an existing character in that world, its `resume_token`. `welcome` returns a public `citizen` ID
-and the private bearer token. Keep the token private. A successful resume replaces the earlier
-connection and returns a fresh `snapshot`. Send `{"type":"ping"}` during inactivity.
+The first frame is a v3 `hello` with exactly one of `guest` or `resume_token`. Omit `world`
+to select Nahrabad. Example enrollment (substitute the issued credential):
+
+```json
+{"type":"hello","version":3,"guest":{"credential":"11111111-1111-4111-8111-111111111111","given_name":"Farzaneh","family_name":"Daryani","sex":"Female","age_years":25,"ambition":"Service"}}
+```
+
+`welcome` returns a public `citizen` ID and the private bearer `resume_token`. To reconnect,
+send a v3 `hello` with the latest token instead of `guest`. Identity rejects a second active
+session and rotates the token on successful resume. Replace your stored token with the one in
+each `welcome`. Send `{"type":"ping"}` during inactivity.
 
 Example player messages (replace the request and citizen IDs with your own):
 
@@ -34,13 +47,14 @@ Treat a receipt as separate from replication. Apply `delta.upsert` and `delta.re
 last nearby set, and replace the private view when `delta.you` is non-null. Tick numbers are
 network steps for that server run and may skip; a snapshot is the baseline on every connection.
 
-The server uses `society-sim` to validate player commands. Only the server issues
-`CreateCharacter` and `SetPresence` over this protocol. Fresh characters need vacant
+The server uses `PersistentWorld` to authenticate sessions and `society-sim` to validate
+player commands. Only the identity lifecycle can issue `CreateCharacter` and `SetPresence`.
+Fresh characters need vacant
 public housing; `world_full` can indicate no housing even if existing players can still reconnect.
 The private view uses the engine's household `cash` in paisa (formerly `savings_paisa`) and
 citizen-known event memories.
-Saves from the former stand-in engine are incompatible; use a fresh data directory or archive them
-before starting this version. The default identity is an anonymous development stub, not an account system.
+Previous multiplayer checkpoints and resume tokens are incompatible. Archive the old world
+directory and start with a fresh one. Guest enrollment is not an account system.
 This is a local development transport without TLS; do not expose its bearer tokens over an
 untrusted network. See [architecture](../../docs/architecture/multiplayer.md) for the engine
 boundary, persistence guarantees, and development limits.

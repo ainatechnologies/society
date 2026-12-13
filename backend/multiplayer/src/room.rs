@@ -1,30 +1,34 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     io,
-    path::Path,
+    path::{Path, PathBuf},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
+use society_identity::{GuestCredential, SessionToken};
+use society_persistence::{
+    engine::{CharacterProfile, JoinCredential, LifecycleError, PersistentWorld},
+    StoreError,
+};
+use society_sim::commands::{Command, CommandError as SimError};
 use tokio::sync::{mpsc, oneshot, watch};
 use uuid::Uuid;
 
 use crate::{
-    engine::{
-        CitizenId, Command, CommandError, Engine, EngineFactory, EngineView, Issuer, Outcome,
+    engine::{CitizenId, CommandError, EngineView},
+    protocol::{
+        ErrorCode, GuestJoin, Intent, PlayerView, Position, Receipt, INTEREST_RADIUS, WORLD_EDGE,
     },
-    protocol::{ErrorCode, Intent, PlayerView, Position, Receipt, INTEREST_RADIUS, WORLD_EDGE},
-    store::{hash, Hash, Store},
+    simulation::{self, now},
+    store::{self, Positions},
     BoxError,
 };
 
 const NETWORK_STEP: Duration = Duration::from_millis(50);
 const ENGINE_STEPS: u64 = 1_200;
 const COMMANDS_PER_STEP: usize = 64;
-const MAX_PLAYERS: usize = 128;
-const MAX_REQUESTS_PER_PLAYER: usize = 1_024;
 
 #[derive(Clone)]
 pub(crate) struct Room(mpsc::Sender<Request>);
@@ -68,6 +72,7 @@ type Reply<T> = oneshot::Sender<Result<T, Rejection>>;
 enum Request {
     Join {
         token: Option<Uuid>,
+        guest: Option<GuestJoin>,
         reply: Reply<Session>,
     },
     Act {
@@ -79,30 +84,17 @@ enum Request {
     },
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
-pub(crate) struct TransportState {
-    players: BTreeMap<CitizenId, Player>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct Player {
-    player_id: String,
-    token_hash: Hash,
-    position: Position,
-    requests: BTreeMap<Uuid, RecordedRequest>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct RecordedRequest {
-    command: Command,
-    outcome: Outcome,
+struct ActiveSession {
+    token: SessionToken,
+    lease: Uuid,
+    view: watch::Sender<View>,
 }
 
 struct Worker {
-    state: TransportState,
-    store: Store,
-    engine: Box<dyn Engine>,
-    sessions: BTreeMap<CitizenId, (Uuid, watch::Sender<View>)>,
+    positions: Positions,
+    dir: PathBuf,
+    world: PersistentWorld,
+    sessions: BTreeMap<CitizenId, ActiveSession>,
     step: u64,
     dirty: bool,
 }
@@ -111,35 +103,19 @@ impl Room {
     pub(crate) fn start(
         path: &Path,
         name: &str,
-        factory: EngineFactory,
         failed: mpsc::UnboundedSender<()>,
     ) -> Result<(Self, WorkerHandle), BoxError> {
-        let (store, saved) = Store::open(path)?;
-        let (save, state) = match saved {
-            Some((save, state)) => (Some(save), state),
-            None => (None, TransportState::default()),
-        };
+        let world = simulation::open(path, name)?;
+        let positions = store::load(path)?;
+        store::save(path, &positions)?;
         let mut worker = Worker {
-            state,
-            store,
-            engine: factory(name, save)?,
+            positions,
+            dir: path.to_owned(),
+            world,
             sessions: BTreeMap::new(),
             step: 0,
             dirty: false,
         };
-        let mut stale = Vec::new();
-        for (&citizen, player) in &worker.state.players {
-            if worker.engine.controlled_citizen(&player.player_id) != Some(citizen) {
-                return Err(
-                    io::Error::new(io::ErrorKind::InvalidData, "invalid player binding").into(),
-                );
-            }
-            if worker.engine.is_online(citizen) {
-                stale.push(citizen);
-            }
-        }
-        let events = worker.mark_offline(stale)?;
-        worker.commit(events)?;
         let (send, recv) = mpsc::channel(4 * COMMANDS_PER_STEP);
         let name = name.to_owned();
         let handle = thread::Builder::new()
@@ -166,8 +142,17 @@ impl Room {
             .unwrap_or(Err(ErrorCode::WorldUnavailable.into()))
     }
 
-    pub(crate) async fn join(&self, token: Option<Uuid>) -> Result<Session, Rejection> {
-        self.request(|reply| Request::Join { token, reply }).await
+    pub(crate) async fn join(
+        &self,
+        token: Option<Uuid>,
+        guest: Option<GuestJoin>,
+    ) -> Result<Session, Rejection> {
+        self.request(|reply| Request::Join {
+            token,
+            guest,
+            reply,
+        })
+        .await
     }
 
     pub(crate) async fn act(
@@ -196,8 +181,12 @@ impl Worker {
             let mut moved = BTreeSet::new();
             for _ in 0..COMMANDS_PER_STEP {
                 match recv.try_recv() {
-                    Ok(Request::Join { token, reply }) if !reply.is_closed() => {
-                        let _ = reply.send(self.join(token)?);
+                    Ok(Request::Join {
+                        token,
+                        guest,
+                        reply,
+                    }) if !reply.is_closed() => {
+                        let _ = reply.send(self.join(token, guest)?);
                     }
                     Ok(Request::Act {
                         citizen,
@@ -212,10 +201,8 @@ impl Worker {
                     Ok(Request::Join { .. }) => {}
                     Err(mpsc::error::TryRecvError::Empty) => break,
                     Err(mpsc::error::TryRecvError::Disconnected) => {
-                        let all = self.sessions.keys().copied().collect();
-                        let events = self.mark_offline(all)?;
-                        if !events.is_empty() {
-                            self.commit(events)?;
+                        for (_, session) in std::mem::take(&mut self.sessions) {
+                            self.world.disconnect(&session.token, now()?)?;
                         }
                         return Ok(());
                     }
@@ -224,23 +211,24 @@ impl Worker {
             let dropped: Vec<_> = self
                 .sessions
                 .iter()
-                .filter_map(|(&citizen, (_, send))| send.is_closed().then_some(citizen))
+                .filter_map(|(&citizen, session)| session.view.is_closed().then_some(citizen))
                 .collect();
             if !dropped.is_empty() {
                 for citizen in &dropped {
-                    self.sessions.remove(citizen);
+                    let session = self.sessions.remove(citizen).unwrap();
+                    self.world.disconnect(&session.token, now()?)?;
                 }
-                let events = self.mark_offline(dropped)?;
-                self.commit(events)?;
+                self.dirty = true;
             }
             if self.step.is_multiple_of(ENGINE_STEPS) {
-                self.engine.tick()?;
-                self.commit(Vec::new())?;
+                self.world.run_hours(1);
+                self.world.save()?;
+                self.dirty = true;
             }
             if self.dirty {
-                for (&citizen, (_, send)) in &self.sessions {
-                    let next = self.view(citizen);
-                    send.send_if_modified(|current| {
+                for (&citizen, session) in &self.sessions {
+                    let next = self.view(citizen, &session.token)?;
+                    session.view.send_if_modified(|current| {
                         if current.nearby == next.nearby && current.you == next.you {
                             return false;
                         }
@@ -258,66 +246,62 @@ impl Worker {
         }
     }
 
-    fn join(&mut self, token: Option<Uuid>) -> Result<Result<Session, Rejection>, BoxError> {
-        let mut events = Vec::new();
-        let (citizen, token) = if let Some(token) = token {
-            let key = hash(&[token.as_bytes()]);
-            match self
-                .state
-                .players
-                .iter()
-                .find(|(_, player)| player.token_hash == key)
-            {
-                Some((&citizen, _)) => (citizen, token),
-                None => return Ok(Err(ErrorCode::InvalidSession.into())),
+    fn join(
+        &mut self,
+        token: Option<Uuid>,
+        guest: Option<GuestJoin>,
+    ) -> Result<Result<Session, Rejection>, BoxError> {
+        let resume;
+        let credential;
+        let join = match (token, guest) {
+            (Some(token), None) => {
+                resume = token.to_string().parse::<SessionToken>()?;
+                JoinCredential::Resume(&resume)
             }
-        } else {
-            if self.state.players.len() >= MAX_PLAYERS {
+            (None, Some(guest)) => {
+                credential = guest.credential.to_string().parse::<GuestCredential>()?;
+                JoinCredential::Guest {
+                    credential: &credential,
+                    profile: CharacterProfile {
+                        given_name: guest.given_name,
+                        family_name: guest.family_name,
+                        sex: guest.sex,
+                        age_years: guest.age_years,
+                        ambition: guest.ambition,
+                    },
+                }
+            }
+            _ => return Ok(Err(ErrorCode::InvalidSession.into())),
+        };
+        let session = match self.world.join(Some(join), now()?) {
+            Ok(session) => session,
+            Err(LifecycleError::Store(StoreError::InvalidSession)) => {
+                return Ok(Err(ErrorCode::InvalidSession.into()));
+            }
+            Err(LifecycleError::Store(StoreError::AlreadyOnline)) => {
+                return Ok(Err(ErrorCode::AlreadyJoined.into()));
+            }
+            Err(LifecycleError::Command(SimError::NoHousing)) => {
                 return Ok(Err(ErrorCode::WorldFull.into()));
             }
-            let player_id = Uuid::new_v4().to_string();
-            let token = Uuid::new_v4();
-            let command = json!({
-                "type": "CreateCharacter",
-                "player_id": player_id,
-                "given_name": "Farzaneh",
-                "family_name": "Daryani",
-                "sex": "Female",
-                "age_years": 25,
-                "ambition": "Service"
-            });
-            let outcome = match self.engine.apply(&Issuer::System, &command) {
-                Ok(outcome) => outcome,
-                Err(err) if err.code == "no_housing" => {
-                    return Ok(Err(ErrorCode::WorldFull.into()))
-                }
-                Err(err) => return Ok(Err(err.into())),
-            };
-            events.push(system_event(&command, outcome));
-            let citizen = self
-                .engine
-                .controlled_citizen(&player_id)
-                .ok_or_else(|| io::Error::other("engine did not bind the new character"))?;
-            self.state.players.insert(
-                citizen,
-                Player {
-                    player_id,
-                    token_hash: hash(&[token.as_bytes()]),
-                    position: Position { x: 0, y: 0 },
-                    requests: BTreeMap::new(),
-                },
-            );
-            (citizen, token)
+            Err(LifecycleError::Command(_)) => return Ok(Err(ErrorCode::InvalidMessage.into())),
+            Err(err) => return Err(err.into()),
         };
-        if !self.engine.is_online(citizen) {
-            events.push(self.system(&presence(citizen, true))?);
-        }
-        if !events.is_empty() {
-            self.commit(events)?;
-        }
+        let citizen = CitizenId(session.identity.citizen_id.0);
+        self.positions
+            .entry(citizen)
+            .or_insert(Position { x: 0, y: 0 });
+        let token = session.token.expose().parse()?;
         let lease = Uuid::new_v4();
-        let (send, view) = watch::channel(self.view(citizen));
-        self.sessions.insert(citizen, (lease, send));
+        let (send, view) = watch::channel(self.view(citizen, &session.token)?);
+        self.sessions.insert(
+            citizen,
+            ActiveSession {
+                token: session.token,
+                lease,
+                view: send,
+            },
+        );
         self.dirty = true;
         Ok(Ok(Session {
             citizen,
@@ -335,10 +319,13 @@ impl Worker {
         intent: Intent,
         moved: &mut BTreeSet<CitizenId>,
     ) -> Result<Result<Receipt, Rejection>, BoxError> {
-        if self.sessions.get(&citizen).map(|(id, _)| *id) != Some(lease) {
+        let Some(session) = self
+            .sessions
+            .get(&citizen)
+            .filter(|session| session.lease == lease)
+        else {
             return Ok(Err(ErrorCode::InvalidSession.into()));
-        }
-        let player = self.state.players.get_mut(&citizen).unwrap();
+        };
         let receipt = match intent {
             Intent::Move { dx, dy } => {
                 if dx.unsigned_abs().saturating_add(dy.unsigned_abs()) != 1 {
@@ -347,16 +334,17 @@ impl Worker {
                 if moved.contains(&citizen) {
                     return Ok(Err(ErrorCode::MovementTooFast.into()));
                 }
-                let x = player.position.x + dx;
-                let y = player.position.y + dy;
+                let position = self.positions.get_mut(&citizen).unwrap();
+                let x = position.x + dx;
+                let y = position.y + dy;
                 if !(-WORLD_EDGE..=WORLD_EDGE).contains(&x)
                     || !(-WORLD_EDGE..=WORLD_EDGE).contains(&y)
                 {
                     return Ok(Err(ErrorCode::OutOfBounds.into()));
                 }
-                player.position = Position { x, y };
+                *position = Position { x, y };
                 moved.insert(citizen);
-                self.commit(Vec::new())?;
+                store::save(&self.dir, &self.positions)?;
                 Receipt::Applied
             }
             Intent::Command { command } => {
@@ -366,74 +354,40 @@ impl Worker {
                 ) {
                     return Ok(Err(ErrorCode::ForbiddenCommand.into()));
                 }
-                if let Some(previous) = player.requests.get(&request_id) {
-                    return if previous.command == command {
-                        Ok(Ok(Receipt::Engine {
-                            outcome: previous.outcome.clone(),
-                        }))
-                    } else {
-                        Ok(Err(ErrorCode::RequestConflict.into()))
-                    };
-                }
-                if player.requests.len() >= MAX_REQUESTS_PER_PLAYER {
-                    return Ok(Err(ErrorCode::RequestLimit.into()));
-                }
-                let issuer = Issuer::Player {
-                    player_id: player.player_id.clone(),
+                let Ok(command) = serde_json::from_value::<Command>(command) else {
+                    return Ok(Err(command_error("invalid_command")));
                 };
-                let outcome = match self.engine.apply(&issuer, &command) {
-                    Ok(outcome) => outcome,
-                    Err(err) => return Ok(Err(err.into())),
+                let result = match self.world.execute_once(&session.token, request_id, command) {
+                    Ok(receipt) => receipt,
+                    Err(LifecycleError::Command(err)) => {
+                        return Ok(Err(command_error(simulation::error_code(&err))));
+                    }
+                    Err(LifecycleError::RequestConflict) => {
+                        return Ok(Err(ErrorCode::RequestConflict.into()));
+                    }
+                    Err(LifecycleError::Store(StoreError::InvalidSession)) => {
+                        return Ok(Err(ErrorCode::InvalidSession.into()));
+                    }
+                    Err(err) => return Err(err.into()),
                 };
-                let event = json!({ "issuer": issuer, "request_id": request_id, "command": command, "outcome": outcome });
-                player.requests.insert(
-                    request_id,
-                    RecordedRequest {
-                        command,
-                        outcome: outcome.clone(),
-                    },
-                );
-                self.commit(vec![event])?;
-                Receipt::Engine { outcome }
+                Receipt::Engine {
+                    outcome: simulation::outcome(result)?,
+                }
             }
         };
+        self.dirty = true;
         Ok(Ok(receipt))
     }
 
-    fn system(&mut self, command: &Command) -> Result<Value, BoxError> {
-        let outcome = self
-            .engine
-            .apply(&Issuer::System, command)
-            .map_err(|err| io::Error::other(format!("system command rejected: {}", err.code)))?;
-        Ok(system_event(command, outcome))
-    }
-
-    fn mark_offline(&mut self, citizens: Vec<CitizenId>) -> Result<Vec<Value>, BoxError> {
-        citizens
-            .into_iter()
-            .map(|citizen| self.system(&presence(citizen, false)))
-            .collect()
-    }
-
-    fn commit(&mut self, mut events: Vec<Value>) -> Result<(), BoxError> {
-        let save = self.engine.save()?;
-        for event in &mut events {
-            event["tick"] = json!(save.tick);
-        }
-        self.store.commit(save, &self.state, events)?;
-        self.dirty = true;
-        Ok(())
-    }
-
-    fn view(&self, citizen: CitizenId) -> View {
-        let center = self.state.players[&citizen].position;
+    fn view(&self, citizen: CitizenId, token: &SessionToken) -> Result<View, BoxError> {
+        let center = self.positions[&citizen];
         let nearby = self
             .sessions
             .keys()
             .copied()
             .chain(std::iter::once(citizen))
             .filter_map(|id| {
-                let position = self.state.players[&id].position;
+                let position = self.positions[&id];
                 let dx = position.x - center.x;
                 let dy = position.y - center.y;
                 (dx * dx + dy * dy <= INTEREST_RADIUS * INTEREST_RADIUS).then_some((
@@ -445,18 +399,17 @@ impl Worker {
                 ))
             })
             .collect();
-        View {
+        Ok(View {
             tick: self.step,
             nearby,
-            you: self.engine.view(citizen),
-        }
+            you: simulation::view(&self.world, token)?,
+        })
     }
 }
 
-fn presence(citizen: CitizenId, online: bool) -> Command {
-    json!({ "type": "SetPresence", "citizen": citizen, "online": online })
-}
-
-fn system_event(command: &Command, outcome: Outcome) -> Value {
-    json!({ "issuer": Issuer::System, "command": command, "outcome": outcome })
+fn command_error(code: &str) -> Rejection {
+    CommandError {
+        code: code.to_owned(),
+    }
+    .into()
 }
