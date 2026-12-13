@@ -138,14 +138,15 @@ impl Relationship {
                 .ties
                 .iter()
                 .any(|tie| tie.kind == Friendship && tie.status == TieStatus::Former);
-        let ally_disagrees_on_decision = decision.is_some_and(|id| {
-            self.current_tie(PoliticalAlly)
-                .is_some_and(|tie| matches!(tie.status, TieStatus::Active | TieStatus::Strained))
-                && self
-                    .decision_disagreements
-                    .iter()
-                    .any(|entry| entry.decision == id)
+        let disagrees_on_decision = decision.is_some_and(|id| {
+            self.decision_disagreements
+                .iter()
+                .any(|entry| entry.decision == id)
         });
+        let ally_disagrees_on_decision = disagrees_on_decision
+            && self
+                .current_tie(PoliticalAlly)
+                .is_some_and(|tie| matches!(tie.status, TieStatus::Active | TieStatus::Strained));
         let dialogue = if respect_without_affection {
             DialogueDisposition::Formal
         } else if former_friend_and_rival || d.resentment >= 0.5 || d.trust <= -0.4 {
@@ -163,7 +164,7 @@ impl Relationship {
                 && d.trust > -0.5
                 && d.ambition_conflict < 0.7
                 && !former_friend_and_rival,
-            willing_to_support_decision: !ally_disagrees_on_decision && d.loyalty >= 0.2,
+            willing_to_support_decision: !disagrees_on_decision && d.loyalty >= 0.2,
             nuance: RelationshipNuance {
                 respects_professionally_dislikes_personally: respect_without_affection,
                 former_friend_and_rival,
@@ -223,5 +224,33 @@ mod tests {
         assert_eq!(edge.ties[0].started_at, Tick(1));
         assert_eq!(edge.ties[0].changed_at, Tick(4));
         assert_eq!(edge.current_tie(Friendship).unwrap().started_at, Tick(5));
+    }
+
+    #[test]
+    fn disagreement_prevents_support_even_without_an_alliance() {
+        let decision = EventId(1);
+        let mut edge = Relationship {
+            dimensions: Dimensions {
+                loyalty: 0.8,
+                ..Dimensions::default()
+            },
+            decision_disagreements: vec![DecisionDisagreement {
+                decision,
+                intensity: 0.7,
+                recorded_at: Tick(0),
+            }],
+            ..Relationship::default()
+        };
+        assert!(!edge.project(Some(decision)).willing_to_support_decision);
+        edge.set_tie(RelationshipKind::PoliticalAlly, TieStatus::Active, Tick(1));
+        let stance = edge.project(Some(decision));
+        assert!(!stance.willing_to_support_decision);
+        assert!(stance.nuance.ally_disagrees_on_decision);
+
+        edge.set_tie(RelationshipKind::PoliticalAlly, TieStatus::Former, Tick(2));
+        let stance = edge.project(Some(decision));
+        assert!(!stance.willing_to_support_decision);
+        assert!(!stance.nuance.ally_disagrees_on_decision);
+        assert!(edge.project(Some(EventId(2))).willing_to_support_decision);
     }
 }
