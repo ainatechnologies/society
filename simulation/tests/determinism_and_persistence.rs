@@ -28,6 +28,42 @@ fn restore_continues_identically() {
 }
 
 #[test]
+fn new_saves_use_v2_and_preserve_daily_life() {
+    let mut w = common::world(3, 100);
+    w.citizens[0].stats.life.training_hours = 7;
+    let serialized = save_string(&w).unwrap();
+    let envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(envelope.format_version, 2);
+    assert_eq!(
+        load_str(&serialized).unwrap().citizens[0]
+            .stats
+            .life
+            .training_hours,
+        7
+    );
+}
+
+#[test]
+fn v1_saves_without_daily_life_load_and_upgrade_on_write() {
+    let w = common::world(3, 100);
+    let serialized = save_string(&w).unwrap();
+    let mut envelope: persistence::SaveEnvelope = serde_json::from_str(&serialized).unwrap();
+    envelope.format_version = 1;
+    for citizen in envelope.world["citizens"].as_array_mut().unwrap() {
+        citizen["stats"].as_object_mut().unwrap().remove("life");
+    }
+    envelope.state_hash = format!(
+        "{:016x}",
+        persistence::fnv1a64(&serde_json::to_vec(&envelope.world).unwrap())
+    );
+    let restored = load_str(&serde_json::to_string(&envelope).unwrap()).unwrap();
+    assert_eq!(state_hash(&restored), state_hash(&w));
+    let upgraded: persistence::SaveEnvelope =
+        serde_json::from_str(&save_string(&restored).unwrap()).unwrap();
+    assert_eq!(upgraded.format_version, 2);
+}
+
+#[test]
 fn save_file_roundtrip_is_atomic_and_verified() {
     let mut w = common::world(3, 200);
     w.run_days(5);

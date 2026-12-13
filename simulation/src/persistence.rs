@@ -7,7 +7,7 @@ use std::io::Write;
 use std::path::Path;
 
 pub const FORMAT: &str = "society-save";
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
 pub struct SaveEnvelope {
@@ -114,20 +114,14 @@ pub fn save(w: &World, path: &Path) -> Result<(), PersistenceError> {
     Ok(())
 }
 
-/// Upgrades older envelopes to the current format. Add a step per version bump.
-fn migrate(env: SaveEnvelope) -> Result<SaveEnvelope, PersistenceError> {
-    match env.format_version {
-        FORMAT_VERSION => Ok(env),
-        v => Err(PersistenceError::UnsupportedVersion(v)),
-    }
-}
-
 pub fn load_str(data: &str) -> Result<World, PersistenceError> {
     let env: SaveEnvelope = serde_json::from_str(data)?;
     if env.format != FORMAT {
         return Err(PersistenceError::WrongFormat(env.format));
     }
-    let env = migrate(env)?;
+    if !matches!(env.format_version, 1 | FORMAT_VERSION) {
+        return Err(PersistenceError::UnsupportedVersion(env.format_version));
+    }
     let actual = format!("{:016x}", fnv1a64(&serde_json::to_vec(&env.world)?));
     if actual != env.state_hash {
         return Err(PersistenceError::HashMismatch {
@@ -135,6 +129,7 @@ pub fn load_str(data: &str) -> Result<World, PersistenceError> {
             actual,
         });
     }
+    // The v1 world defaults the new citizen life state at deserialization.
     let world: World = serde_json::from_value(env.world)?;
     let violations = crate::invariants::check(&world);
     if !violations.is_empty() {
