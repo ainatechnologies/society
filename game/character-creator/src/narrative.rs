@@ -39,9 +39,8 @@ pub fn suggest_origin(
     let words: Vec<_> = tokens(&lowercase).collect();
     let (mut cues, origin) = (Vec::new(), &mut draft.origin);
     let has = |phrase: &[&str]| words.windows(phrase.len()).any(|window| window == phrase);
-    let mut ages = lowercase
-        .split(['.', '!', '?', ';', ',', '\n'])
-        .flat_map(character_ages);
+    let clauses = || lowercase.split(['.', '!', '?', ';', ',']);
+    let mut ages = clauses().flat_map(character_ages);
     if let Some(age) = ages
         .next()
         .filter(|first| ages.all(|age| age == *first))
@@ -112,10 +111,7 @@ pub fn suggest_origin(
     {
         cues.push(NarrativeCue::TechnologyInterest);
     }
-    let goal_clauses: Vec<Vec<_>> = lowercase
-        .split(['.', '!', '?', ';', ',', '\n'])
-        .map(|clause| tokens(clause).collect())
-        .collect();
+    let goal_clauses: Vec<Vec<_>> = clauses().map(|clause| tokens(clause).collect()).collect();
     let wants = |goal: &[&str]| {
         goal_clauses.iter().any(|words| {
             words

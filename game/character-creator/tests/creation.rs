@@ -334,6 +334,14 @@ fn narrative_limits_negation_to_its_own_predicate() {
 }
 
 #[test]
+fn narrative_ambitions_can_wrap_across_lines() {
+    let (draft, world) = fixture();
+    let description = "I want to\r\nstart a business, but I don't\nwant to move to the city.";
+    let suggestion = suggest_origin(description, draft, &world).unwrap();
+    assert_eq!(suggestion.draft.origin.ambitions, [Ambition::StartBusiness]);
+}
+
+#[test]
 fn cli_exchanges_json_without_an_engine_or_renderer() {
     let run = |payload: &Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_society-character-creation"))
