@@ -11,13 +11,13 @@
     "fbx"
   ],
   "polycount": {
-    "triangles": 99436,
-    "vertices_before_uv_splits": 58045
+    "triangles": 99444,
+    "vertices_before_uv_splits": 58053
   },
   "lods": [
     {
       "level": 0,
-      "triangles": 99436
+      "triangles": 99444
     }
   ],
   "scale_cm": 176.0,

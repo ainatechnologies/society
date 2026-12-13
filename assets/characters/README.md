@@ -26,7 +26,7 @@ blender -b review/character/nahrabad-citizen-01.blend --python-exit-code 1 \
   --python tools/blender/character_pipeline.py -- --out review/character render
 ```
 
-The round-trip check imports both formats into fresh Blender scenes, checking the expected skeleton, vertex colors, embedded iris, facial targets, idle, triangle count and meter scale, and rejects leaked studio/fitting objects. The shader graphs in the source use Blender-only procedural microdetail; interchange files use portable PBR factors, complexion vertex color and the embedded eye map. They will not recreate the studio lighting or every surface detail.
+The round-trip check imports both formats into fresh Blender scenes, checking the expected skeleton, vertex colors, embedded iris, facial targets, idle, triangle count and meter scale, and rejects leaked studio/fitting objects. The Blender skin shader layers subsurface scattering, regional oil and dryness, pore-scale bump and subtle pigment variation over the painted complexion. Interchange files use portable PBR factors, complexion vertex color and the embedded eye map; the procedural skin and textile details are not baked into their own maps.
 
 ## Customization and integration
 

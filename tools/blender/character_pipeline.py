@@ -51,7 +51,7 @@ def export(out, formats):
         if fmt == "glb":
             bpy.ops.export_scene.gltf(
                 filepath=path, export_format="GLB", use_selection=True,
-                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True, export_vertex_color="ACTIVE",
             )
         else:
             bpy.ops.export_scene.fbx(
@@ -108,7 +108,8 @@ def verify(out, formats):
             assert any((a.co - b.co).length > .001 for a, b in zip(raise_key.data, brow_keys[0].data)), (
                 f"{side} brow raise did not survive export"
             )
-        assert body.data.color_attributes, "Complexion attribute missing"
+        color = body.data.color_attributes.active_color
+        assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
         assert all(any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers) for obj in meshes)
