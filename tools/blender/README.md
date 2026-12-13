@@ -19,11 +19,11 @@ Outputs under `assets/blender/`:
 
 ## Legacy look-dev rebuild, render and export
 
-From the repository root with Blender 4.2 LTS on your PATH:
+Pass `--output` to keep legacy procedural look-dev outputs separate so they do not overwrite the photoreal `assets/blender/nahrabad_street.*` assets above. From the repository root with Blender 4.2 LTS on your PATH:
 
 ```sh
-blender -b --python-exit-code 1 -P tools/blender/street.py -- --shot all --samples 80 --width 1600
-blender -b assets/blender/nahrabad_street.blend --python-exit-code 1 -P tools/blender/export_street.py
+blender -b --python-exit-code 1 -P tools/blender/street.py -- --shot all --samples 80 --width 1600 --output /tmp/nahrabad-legacy
+blender -b /tmp/nahrabad-legacy/nahrabad_street.blend --python-exit-code 1 -P tools/blender/export_street.py
 ```
 
 The build writes the editable day-lit `.blend` and wide, café and night PNGs to `assets/blender/`. Use `--shot wide`, `--shot cafe`, or `--shot night` for one angle, and `--output /absolute/path` to keep a variant separate. Both day cameras are in the saved source; the night render uses the wide camera with its own lighting settings in the build script. Cycles uses CPU rendering, denoising and AgX.
