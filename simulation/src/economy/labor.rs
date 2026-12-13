@@ -252,6 +252,12 @@ pub fn weekly_payroll(w: &mut World) {
             stats.consecutive_missed_payrolls = 0;
         }
     }
+    // Owners are not on the staff roster; reset their weekly hours here.
+    for c in &mut w.citizens {
+        if let Some(e) = c.employment.as_mut().filter(|e| e.role == Role::Owner) {
+            e.hours_this_week = 0;
+        }
+    }
 }
 
 fn desired_public_staff(w: &World, kind: BusinessKind) -> u32 {
