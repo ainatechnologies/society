@@ -165,9 +165,23 @@ def groom_maps(tone):
     fibers = image_bytes(MAP_NAMES["hair"], np.dstack((base, alpha)))
     v, u = np.mgrid[0:128, 0:512].astype(np.float32)
     v, u = v / 127, u / 511
-    fringe = np.clip((v - .02 - .037 * np.sin(u * math.tau * 19) - .018 * np.sin(u * math.tau * 53)) / .23, 0, 1)
+    fringe = np.clip((v - .041 - .053 * np.sin(u * math.tau * 19) - .029 * np.sin(u * math.tau * 53)) / .39, 0, 1)
     root = np.array((.15, .105, .075))
     skin = np.array((.41, .26, .19)) * tone ** .45
     rgb = skin + (root - skin) * fringe[..., None]
     scalp = image_bytes(MAP_NAMES["scalp"], np.dstack((rgb, fringe)))
     return fibers, scalp
+
+
+def weave_map(twill):
+    v, u = np.mgrid[0:1024, 0:1024].astype(np.float32) / 1024
+    a = math.tau * (176 * u + (19 * v if twill else 0))
+    b = math.tau * 192 * v
+    shift = .4 * a + .32 * b if twill else .5 * (a + b)
+    height = .42 * (np.sin(a) + np.sin(b)) + .34 * np.sin(a) * np.sin(b) * np.cos(shift)
+    du = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * .24
+    dv = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * .24
+    normal = np.stack((-du, -dv, np.ones_like(du)), axis=2)
+    normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+    name = "Citizen_Twill_Normal.png" if twill else "Citizen_Cotton_Normal.png"
+    return image_bytes(name, .5 * normal + .5, "Non-Color")

@@ -11,6 +11,7 @@ from mathutils import Vector
 CAMERAS = ("Front", "ThreeQuarter", "Profile", "Portrait")
 ASSET = "nahrabad-citizen-01"
 REPO = Path(__file__).resolve().parents[2]
+SUBSURFACE_MAP = "Citizen_Skin_Subsurface.png"
 
 
 def render(out, views, percent, samples):
@@ -21,6 +22,16 @@ def render(out, views, percent, samples):
         scene.camera = bpy.data.objects[camera]
         scene.render.filepath = str(out / f"{ASSET}-{camera.lower()}.png")
         bpy.ops.render.render(write_still=True)
+
+
+def linked_images(socket):
+    for link in socket.links:
+        node = link.from_node
+        if node.type == "TEX_IMAGE":
+            yield node.image
+        else:
+            for upstream in node.inputs:
+                yield from linked_images(upstream)
 
 
 def export(out, formats):
@@ -51,7 +62,8 @@ def export(out, formats):
         if fmt == "glb":
             bpy.ops.export_scene.gltf(
                 filepath=path, export_format="GLB", use_selection=True,
-                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True, export_vertex_color="ACTIVE",
+                export_animation_mode="NLA_TRACKS", export_apply=False, export_extras=True,
+                export_vertex_color="MATERIAL",
             )
         else:
             bpy.ops.export_scene.fbx(
@@ -60,6 +72,9 @@ def export(out, formats):
                 use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
                 bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
             )
+    textures = out / "textures"
+    textures.mkdir(exist_ok=True)
+    (textures / SUBSURFACE_MAP).write_bytes(bpy.data.images[SUBSURFACE_MAP].packed_file.data)
     data = {
         "id": ASSET,
         "source": source.as_posix(),
@@ -69,6 +84,7 @@ def export(out, formats):
             "original_work": "SOCIETY project asset; no separate license asserted",
         },
         "export_formats": formats,
+        "skin_subsurface_weight_map": f"textures/{SUBSURFACE_MAP}",
         "polycount": {"triangles": triangles, "vertices_before_uv_splits": sum(len(m.data.vertices) for m in meshes)},
         "lods": [{"level": 0, "triangles": triangles}],
         "scale_cm": round(float(rig["height_m"]) * 100, 1),
@@ -83,6 +99,8 @@ def export(out, formats):
 
 def verify(out, formats):
     metadata = json.loads((out / "metadata" / f"{ASSET}.json").read_text())
+    scatter = bpy.data.images.load(str(out / metadata["skin_subsurface_weight_map"]))
+    assert tuple(scatter.size) == (2048, 2048), "Subsurface weight map missing or invalid"
     for fmt in formats:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         args = {"filepath": str(out / f"{ASSET}.{fmt}")}
@@ -110,12 +128,19 @@ def verify(out, formats):
                 assert glb.read(4) == b"JSON", "GLB is missing its JSON chunk"
                 materials = json.loads(glb.read(json_size))["materials"]
             material, = [mat for mat in materials if mat["name"] == skin_mat.name]
-            factor = material["pbrMetallicRoughness"].get("roughnessFactor", 1.0)
-            roughness = skin.inputs["Roughness"].default_value
-            assert abs(factor - .57) < 1e-5 and abs(roughness - factor) < 1e-5, (
-                f"GLB skin roughness: file={factor}, re-import={roughness}"
+            assert "metallicRoughnessTexture" in material["pbrMetallicRoughness"], "GLB skin roughness map missing"
+        for channel in ("Base Color", "Roughness", "Normal"):
+            assert any(image.packed_file and tuple(image.size) == (2048, 2048)
+                       for image in linked_images(skin.inputs[channel])), (
+                f"{fmt}: skin {channel} texture was not re-imported"
             )
-            print(f"GLB skin roughnessFactor: {factor:.2f} (re-imported: {roughness:.2f})")
+        for name in ("Hair_SweptCrop_Cards", "Hair_SweptCrop_Base"):
+            groom, = [obj for obj in meshes if obj.name.startswith(name)]
+            nodes = groom.data.materials[0].node_tree.nodes
+            alpha = nodes.get("Principled BSDF").inputs["Alpha"]
+            assert any(image.packed_file and image.channels == 4 for image in linked_images(alpha)), (
+                f"{fmt}: {name} RGBA texture was not re-imported into alpha"
+            )
         keys = body.data.shape_keys.key_blocks
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
@@ -127,8 +152,9 @@ def verify(out, formats):
             assert any((a.co - b.co).length > .001 for a, b in zip(raise_key.data, brow_keys[0].data)), (
                 f"{side} brow raise did not survive export"
             )
-        color = body.data.color_attributes.active_color
-        assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
+        if fmt == "fbx":
+            color = body.data.color_attributes.active_color
+            assert color and any(.05 < c.color[1] < c.color[0] for c in color.data), "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
         assert all(any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers) for obj in meshes)
@@ -141,7 +167,8 @@ def verify(out, formats):
                    for p in obj.bound_box)
         assert abs(height * 100 - metadata["scale_cm"]) < 1.0 and abs(foot) < .003, (height, foot)
         print(f"Verified {fmt.upper()}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
-              f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle and embedded iris")
+              f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle, embedded iris, "
+              "skin albedo/roughness/normal and hair alpha; subsurface weight sidecar")
 
 
 def main():
