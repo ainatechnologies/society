@@ -2,7 +2,22 @@
 
 An original street look-development set for the Republic of Daryastan. No. 17 and the tea house share a narrow residential lane: limewashed plaster and wrought grilles sit beside repaired kiln brick, painted timber, an everyday tea menu, utility cables, and a delivery bicycle. The visual references are architectural traditions in Punjab, not a replica of a real address or business.
 
-## Rebuild, render and export
+## Photoreal Nahrabad Hero Street & Canal Café (Dusk)
+
+Browser-ready PBR scenes authored in Blender 4.5.3 LTS against `assets/references/hero_chawk_street_golden_hour.jpg` and `assets/references/hero_chai_khana_dusk.jpg`:
+
+```sh
+python3 tools/blender/textures_pbr.py
+blender -b --python-exit-code 1 -P tools/blender/build_canal_lane.py -- --samples 48 --width 1280 --height 720
+blender -b --python-exit-code 1 -P tools/blender/build_canal_cafe.py -- --samples 48 --width 1280 --height 720
+```
+
+Outputs under `assets/blender/`:
+- `nahrabad_street.glb` / `nahrabad_street_collision.glb` / `nahrabad_street.blend` — golden-hour Canal Lane hero street with photo-derived brick, peeling plaster, sandstone arcade, asphalt, and timber PBR maps, 4 branching banyan trees with alpha foliage cards, workshop/café shopfronts and street clutter, vehicles, 18 posed crowd citizens from the owner bundle, and the merged PR #26 hero character (`assets/characters/nahrabad-hero-01.blend`).
+- `nahrabad_cafe_dusk.glb` / `nahrabad_cafe_dusk.blend` — blue-hour Canal Café interior with peeling plaster and exposed brick, two carved Mughal fretwork arch doorways, hanging pendant lamps, brass chai kettle, newspapers, notebook, exterior dusk auto-rickshaws, and two seated characters across the hero table (PR #26 hero + older companion).
+- `nahrabad_street_golden_hour.png`, `nahrabad_cafe_dusk.png`, `comparison_canal_lane_street.png`, `comparison_canal_cafe_dusk.png` — Cycles verification renders and side-by-side reference comparisons.
+
+## Legacy look-dev rebuild, render and export
 
 From the repository root with Blender 4.2 LTS on your PATH:
 
