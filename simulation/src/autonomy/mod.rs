@@ -11,7 +11,7 @@ mod utility;
 mod tests;
 
 use crate::citizens::{
-    Activity, AutonomyMode, Location, OfflineDelegation, PartnerStatus, Role, RoutinePhase,
+    Activity, AutonomyMode, Citizen, Location, OfflineDelegation, PartnerStatus, Role, RoutinePhase,
 };
 use crate::commands::{self, Command, Issuer, Outcome};
 use crate::economy::{labor, market, BusinessKind};
@@ -100,18 +100,19 @@ fn set(w: &mut World, c: CitizenId, activity: Activity, location: Location) {
     cit.location = location;
 }
 
+fn available_worker(citizen: &Citizen) -> Option<BusinessId> {
+    let employment = citizen.employment.as_ref()?;
+    (employment.hours_this_week < MAX_WEEKLY_HOURS && citizen.needs.energy <= 0.95)
+        .then_some(employment.business)
+}
+
 /// Phase 1: who is at work this hour. Returns true if the citizen is working.
 fn try_work(w: &mut World, c: CitizenId) -> bool {
-    let t = w.tick;
-    let cit = &w.citizens[c.idx()];
-    let Some(emp) = cit.employment.as_ref() else {
+    let cit = w.citizen(c);
+    let Some(b) = available_worker(cit) else {
         return false;
     };
-    let b = emp.business;
-    if !w.businesses[b.idx()].is_open_at(t)
-        || emp.hours_this_week >= MAX_WEEKLY_HOURS
-        || cit.needs.energy > 0.95
-    {
+    if !w.businesses[b.idx()].is_open_at(w.tick) {
         return false;
     }
     let kind = w.businesses[b.idx()].kind;
@@ -138,11 +139,13 @@ fn school(w: &World) -> Option<BusinessId> {
 }
 
 fn routine(w: &World, c: CitizenId, may_work: bool) -> RoutinePhase {
-    let shift = w.citizen(c).employer().filter(|_| may_work).and_then(|id| {
-        let business = &w.businesses[id.idx()];
-        (business.is_operating() && (w.tick.is_workday() || business.kind.opens_on_rest_day()))
-            .then(|| business.kind.hours())
-    });
+    let shift = available_worker(w.citizen(c))
+        .filter(|_| may_work)
+        .and_then(|id| {
+            let business = &w.businesses[id.idx()];
+            (business.is_operating() && (w.tick.is_workday() || business.kind.opens_on_rest_day()))
+                .then(|| business.kind.hours())
+        });
     RoutinePhase::at(w.tick, shift)
 }
 

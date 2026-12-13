@@ -279,6 +279,32 @@ fn same_seed_and_midday_save_produce_identical_days() {
 }
 
 #[test]
+fn capped_worker_eats_breakfast_instead_of_commuting() {
+    let mut w = world(300);
+    let id = w
+        .citizens
+        .iter()
+        .find(|c| {
+            c.employer()
+                .is_some_and(|b| w.businesses[b.idx()].kind == BusinessKind::Grocer)
+        })
+        .unwrap()
+        .id;
+    let household = w.citizen(id).household;
+    w.households[household.idx()].food = 100;
+    let worker = &mut w.citizens[id.idx()];
+    worker.employment.as_mut().unwrap().hours_this_week = MAX_WEEKLY_HOURS;
+    worker.needs.hunger = 0.3;
+    worker.needs.energy = 0.0;
+    w.tick = Tick(5 * 24 + 7);
+    hourly(&mut w);
+    let worker = w.citizen(id);
+    assert_eq!(worker.stats.life.routine, RoutinePhase::Meal);
+    assert_eq!(worker.activity, Activity::Eating);
+    assert_eq!(worker.stats.meals_eaten, 1);
+}
+
+#[test]
 fn nahrabad_day() {
     let mut w = world(1_000);
     add_player(&mut w);
