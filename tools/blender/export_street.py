@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -55,23 +56,35 @@ def top_z(obj):
     return max((obj.matrix_world @ vertex.co).z for vertex in obj.data.vertices)
 
 
-def proxy(source, index, paving_top):
+def proxy(source, index):
     obj = source.copy()
     obj.data = source.data.copy()
     obj.name = f"collision_{index:02d}_{source.name.lower().replace(' ', '_')}"
     obj.modifiers.clear()
     obj.data.materials.clear()
-    if source.name == "Paving foundation":
-        to_local = source.matrix_world.inverted()
-        top = top_z(source)
-        for vertex in obj.data.vertices:
-            world = source.matrix_world @ vertex.co
-            if abs(world.z - top) < 1e-6:
-                world.z = paving_top
-                vertex.co = to_local @ world
     obj["asset_role"] = "collision"
     bpy.context.scene.collection.objects.link(obj)
     return obj
+
+
+def paving_proxies(footway):
+    rows = defaultdict(list)
+    for obj in footway.objects:
+        if obj.name.partition(".")[0] == "Stone flag":
+            rows[obj.location.y].append(obj)
+    floor = top_z(footway.objects["Paving foundation"])
+    proxies = []
+    for index, row in enumerate(row for _, row in sorted(rows.items())):
+        points = [tile.matrix_world @ v.co for tile in row for v in tile.data.vertices]
+        low = (min(p.x for p in points), min(p.y for p in points), floor)
+        high = (max(p.x for p in points), max(p.y for p in points), median(top_z(tile) for tile in row))
+        bpy.ops.mesh.primitive_cube_add(size=1, location=[(a + b) / 2 for a, b in zip(low, high)])
+        obj = bpy.context.object
+        obj.scale = [b - a for a, b in zip(low, high)]
+        obj.name = f"collision_paving_row_{index:02d}"
+        obj["asset_role"] = "collision"
+        proxies.append(obj)
+    return proxies
 
 
 def main():
@@ -85,9 +98,8 @@ def main():
 
     sources = [o for c in modules.values() for o in c.objects
                if o.name.partition(".")[0] in PROXY_SOURCES]
-    paving_top = median(top_z(o) for o in modules["01"].objects
-                        if o.name.partition(".")[0] == "Stone flag")
-    proxies = [proxy(o, i, paving_top) for i, o in enumerate(sorted(sources, key=lambda o: o.name))]
+    proxies = [proxy(o, i) for i, o in enumerate(sorted(sources, key=lambda o: o.name))]
+    proxies.extend(paving_proxies(modules["01"]))
     select(proxies)
     write(args.output / "nahrabad_street_collision.glb", "NONE")
 
