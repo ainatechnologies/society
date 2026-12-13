@@ -356,7 +356,7 @@ fn founding_uses_liquid_household_assets_and_a_vacant_lease() {
     assert_eq!(view.cash, 45_000);
     assert!(view.premises.is_some());
     let household = world.household_view(HouseholdId(0)).unwrap();
-    assert_eq!((household.checking, household.savings), (5_000, 0));
+    assert_eq!((household.checking, household.savings), (0, 5_000));
     for id in 1..8 {
         let founder = world
             .add_resident(Issuer::System, Controller::Ai, 50_000)

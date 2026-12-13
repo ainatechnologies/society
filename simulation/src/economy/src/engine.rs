@@ -649,9 +649,9 @@ impl EconomyWorld {
         );
         let h = self.citizen(citizen)?.household;
         let account = self.households[h.0 as usize].account;
-        let from_savings = self.bank.savings(h).min(STARTUP);
-        let from_checking = STARTUP - from_savings;
-        if self.cash(account) < from_checking {
+        let from_checking = self.cash(account).min(STARTUP);
+        let from_savings = STARTUP - from_checking;
+        if self.bank.savings(h) < from_savings {
             return Err(LedgerError::InsufficientFunds.into());
         }
         if from_savings > 0 && (self.bank.resolution.is_some() || self.cash(BANK) < from_savings) {
@@ -1497,6 +1497,44 @@ impl EconomyWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frozen_deposits_only_block_startup_capital_if_checking_falls_short() {
+        let mut world = EconomyWorld::seed_nahrabad(17);
+        let citizen = world
+            .add_resident(Issuer::System, Controller::Ai, 70_000)
+            .unwrap();
+        let household = world.citizens[citizen.0 as usize].household;
+        world.move_savings(citizen, 20_000, true).unwrap();
+        world
+            .post(BANK, EXTERNAL, world.cash(BANK), TxReason::Restocking)
+            .unwrap();
+        world.check_resolution();
+        assert!(world.resolution().is_some());
+        let business = world
+            .found_business(citizen, BusinessKind::RetailStore, "Cash funded".into())
+            .unwrap();
+        assert_eq!(world.business_view(business).unwrap().cash, STARTUP);
+        let view = world.household_view(household).unwrap();
+        assert_eq!((view.checking, view.savings), (5_000, 20_000));
+
+        world
+            .apply_command(
+                Issuer::System,
+                EconomyCommand::GiveMoney {
+                    from: CitizenId(0),
+                    to: citizen,
+                    amount: 30_000,
+                },
+            )
+            .unwrap();
+        let before = world.state_hash();
+        assert_eq!(
+            world.found_business(citizen, BusinessKind::RetailStore, "Needs savings".into()),
+            Err(CommandError::BankInResolution)
+        );
+        assert_eq!(world.state_hash(), before);
+    }
 
     #[test]
     fn monthly_settlement_pays_wages_and_reports_them_in_the_statement() {
