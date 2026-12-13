@@ -15,7 +15,9 @@ use society_sim::{
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::{joins::JoinProof, PlayerSession, Presence, StoreError, WorldStore};
+use crate::{
+    joins::JoinProof, unix_seconds, PlayerSession, Presence, SessionPolicy, StoreError, WorldStore,
+};
 
 const GUEST_TTL_SECONDS: i64 = 300;
 
@@ -70,7 +72,18 @@ impl PersistentWorld {
         config: SimConfig,
         now: i64,
     ) -> Result<Self, LifecycleError> {
-        let mut store = WorldStore::open(path, now)?;
+        Self::open_with_session_policy(path, config, now, SessionPolicy::default(), unix_seconds)
+    }
+
+    /// Use the supplied wall clock (Unix seconds) for session token deadlines.
+    pub fn open_with_session_policy(
+        path: impl AsRef<Path>,
+        config: SimConfig,
+        now: i64,
+        policy: SessionPolicy,
+        clock: impl Fn() -> i64 + Send + 'static,
+    ) -> Result<Self, LifecycleError> {
+        let mut store = WorldStore::open_with_session_policy(path, now, policy, clock)?;
         let saved = store.load_checkpoint()?;
         let mut world = match saved.as_deref() {
             Some(bytes) => persistence::load_str(str::from_utf8(bytes)?)?,
@@ -130,19 +143,22 @@ impl PersistentWorld {
         &mut self,
         proof: JoinProof<'_>,
     ) -> Result<Option<PlayerSession>, LifecycleError> {
-        let Some(binding) = self.store.retry_binding(&proof)? else {
+        let now = (self.store.clock)();
+        let Some(binding) = self.store.retry_binding(&proof, now)? else {
             return Ok(None);
         };
         let online = binding_online(&self.world, binding.identity)?;
         if online && !binding.fallback {
             if let JoinProof::Resume(token) = proof {
-                self.store.confirm_join(token)?;
+                self.store.confirm_join_at(token, now)?;
             }
             return Err(StoreError::AlreadyOnline.into());
         }
         let mut next = self.world.clone();
         set_presence(&mut next, binding.identity, true)?;
-        let session = self.store.retry_join(binding, proof, &checkpoint(&next)?)?;
+        let session = self
+            .store
+            .retry_join(binding, proof, &checkpoint(&next)?, now)?;
         self.world = next;
         Ok(Some(session))
     }
@@ -204,14 +220,11 @@ impl PersistentWorld {
     }
 
     fn activate(&mut self, identity: PlayerIdentity) -> Result<PlayerSession, LifecycleError> {
-        if binding_online(&self.world, identity)? {
-            return Err(StoreError::AlreadyOnline.into());
-        }
         let mut next = self.world.clone();
         set_presence(&mut next, identity, true)?;
         let envelope = checkpoint(&next)?;
         let session = self.store.activate(
-            "SELECT player_id, citizen_id, online FROM players WHERE player_id = ?1",
+            "SELECT player_id, citizen_id, online, token_expires_at FROM players WHERE player_id = ?1",
             &identity.player_id.to_string(),
             StoreError::NotRegistered,
             Some(&envelope),
@@ -220,8 +233,9 @@ impl PersistentWorld {
         Ok(session)
     }
 
+    /// Trusted transport cleanup for the current lease, including after its token expires.
     pub fn disconnect(&mut self, token: &SessionToken, now: i64) -> Result<(), LifecycleError> {
-        let identity = self.store.authenticate(token)?;
+        let identity = self.store.disconnect_identity(token)?;
         let mut next = self.world.clone();
         set_presence(&mut next, identity, false)?;
         self.store.disconnect(token, &checkpoint(&next)?, now)?;

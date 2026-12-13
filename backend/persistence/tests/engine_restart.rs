@@ -1,7 +1,15 @@
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicI64, Ordering},
+        Arc,
+    },
+};
+
 use society_identity::{GuestCredential, PlayerId, SessionToken};
 use society_persistence::{
     engine::{CharacterProfile, JoinCredential, LifecycleError, PersistentWorld},
-    StoreError,
+    SessionPolicy, StoreError,
 };
 use society_sim::{
     citizens::{Ambition, Controller, OfflineDelegation, Sex},
@@ -25,6 +33,175 @@ fn profile() -> CharacterProfile {
         age_years: 25,
         ambition: Ambition::Service,
     }
+}
+
+fn open_with_clock(path: &Path, clock: &Arc<AtomicI64>) -> PersistentWorld {
+    let clock = Arc::clone(clock);
+    PersistentWorld::open_with_session_policy(
+        path,
+        config(),
+        clock.load(Ordering::Relaxed),
+        SessionPolicy {
+            confirmed_seconds: 100,
+            pending_seconds: 10,
+        },
+        move || clock.load(Ordering::Relaxed),
+    )
+    .unwrap()
+}
+
+fn assert_expired<T>(result: Result<T, LifecycleError>) {
+    assert!(matches!(
+        result,
+        Err(LifecycleError::Store(StoreError::SessionExpired))
+    ));
+}
+
+#[test]
+fn expired_token_cannot_read_act_replay_or_join_but_verified_login_keeps_citizen() {
+    let dir = tempdir().unwrap();
+    let clock = Arc::new(AtomicI64::new(10));
+    let mut world = open_with_clock(&dir.path().join("world.sqlite"), &clock);
+    let player = PlayerId::issue();
+    let session = world.create_verified_player(player, profile()).unwrap();
+    let command = Command::SetDelegation {
+        citizen: CitizenId(session.identity.citizen_id.0),
+        delegation: OfflineDelegation::default(),
+    };
+    let request = Uuid::from_u128(1);
+    let receipt = world
+        .execute_once(&session.token, request, command.clone())
+        .unwrap();
+    clock.store(109, Ordering::Relaxed);
+    world.household_view(&session.token).unwrap();
+    clock.store(110, Ordering::Relaxed);
+    let snapshot = world.save_envelope().unwrap().state_hash;
+    assert_expired(world.execute(&session.token, command.clone()));
+    assert_expired(world.execute_once(&session.token, request, command.clone()));
+    assert_expired(world.citizen_view(&session.token));
+    assert_expired(world.household_view(&session.token));
+    assert_expired(world.session_snapshot(&session.token));
+    assert_expired(world.join(Some(JoinCredential::Resume(&session.token)), 110));
+    assert_eq!(world.save_envelope().unwrap().state_hash, snapshot);
+
+    let renewed = world.login_verified_player(player).unwrap();
+    assert_eq!(renewed.identity, session.identity);
+    assert_eq!(
+        world
+            .execute_once(&renewed.token, request, command)
+            .unwrap(),
+        receipt
+    );
+    world.disconnect(&renewed.token, 210).unwrap();
+}
+
+#[test]
+fn guest_retry_window_survives_restart_and_is_not_extended_by_retries() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let clock = Arc::new(AtomicI64::new(310));
+    let mut world = open_with_clock(&path, &clock);
+    let guest = world.issue_guest_credential(11).unwrap();
+    let join = || {
+        Some(JoinCredential::Guest {
+            credential: &guest,
+            profile: profile(),
+        })
+    };
+    let initial = world.join(join(), 310).unwrap();
+    world.session_snapshot(&initial.token).unwrap();
+    drop(world);
+
+    clock.store(319, Ordering::Relaxed);
+    let mut world = open_with_clock(&path, &clock);
+    let retry = world.join(join(), 319).unwrap();
+    assert_eq!(retry.identity, initial.identity);
+    assert_invalid(world.join(Some(JoinCredential::Resume(&initial.token)), 319));
+    clock.store(320, Ordering::Relaxed);
+    assert_expired(world.join(join(), 320));
+    world.citizen_view(&retry.token).unwrap();
+    clock.store(419, Ordering::Relaxed);
+    world.household_view(&retry.token).unwrap();
+    clock.store(420, Ordering::Relaxed);
+    assert_expired(world.session_snapshot(&retry.token));
+    world.disconnect(&retry.token, 420).unwrap();
+}
+
+#[test]
+fn resume_retry_never_extends_the_prior_tokens_expiry() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let clock = Arc::new(AtomicI64::new(10));
+    let mut world = open_with_clock(&path, &clock);
+    let original = world
+        .create_verified_player(PlayerId::issue(), profile())
+        .unwrap();
+    let resume = || Some(JoinCredential::Resume(&original.token));
+    clock.store(106, Ordering::Relaxed);
+    world.disconnect(&original.token, 106).unwrap();
+    let lost = world.join(resume(), 106).unwrap();
+    drop(world);
+
+    clock.store(109, Ordering::Relaxed);
+    let mut world = open_with_clock(&path, &clock);
+    let retry = world.join(resume(), 109).unwrap();
+    assert_eq!(retry.identity, lost.identity);
+    clock.store(110, Ordering::Relaxed);
+    assert_expired(world.join(resume(), 110));
+    clock.store(118, Ordering::Relaxed);
+    world.session_snapshot(&retry.token).unwrap();
+    clock.store(119, Ordering::Relaxed);
+    assert_expired(world.join(Some(JoinCredential::Resume(&retry.token)), 119));
+    assert_expired(world.session_snapshot(&retry.token));
+}
+
+#[test]
+fn v4_migration_grants_existing_tokens_a_deadline_once() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("world.sqlite");
+    let clock = Arc::new(AtomicI64::new(10));
+    let mut world = open_with_clock(&path, &clock);
+    let confirmed = world
+        .create_verified_player(PlayerId::issue(), profile())
+        .unwrap();
+    let guest = world.issue_guest_credential(10).unwrap();
+    let guest_join = || {
+        Some(JoinCredential::Guest {
+            credential: &guest,
+            profile: profile(),
+        })
+    };
+    let pending = world.join(guest_join(), 10).unwrap();
+    drop(world);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "ALTER TABLE players DROP COLUMN token_expires_at;
+         ALTER TABLE pending_joins DROP COLUMN expires_at;
+         PRAGMA user_version = 4;",
+    )
+    .unwrap();
+    drop(db);
+
+    clock.store(500, Ordering::Relaxed);
+    let mut world = open_with_clock(&path, &clock);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let expiry = |player: PlayerId| {
+        db.query_row(
+            "SELECT token_expires_at FROM players WHERE player_id = ?1",
+            [player.to_string()],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(expiry(confirmed.identity.player_id), 600);
+    assert_eq!(expiry(pending.identity.player_id), 510);
+    clock.store(510, Ordering::Relaxed);
+    assert_expired(world.join(guest_join(), 510));
+    assert_expired(world.join(Some(JoinCredential::Resume(&pending.token)), 510));
+    drop(world);
+    clock.store(600, Ordering::Relaxed);
+    let mut world = open_with_clock(&path, &clock);
+    assert_expired(world.join(Some(JoinCredential::Resume(&confirmed.token)), 600));
 }
 
 #[test]
@@ -145,7 +322,8 @@ fn audit_failure_rolls_back_world_and_receipt_in_a_migrated_database() {
     };
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        "DROP TABLE pending_joins; DROP TABLE command_audit; DROP TABLE command_receipts;
+        "ALTER TABLE players DROP COLUMN token_expires_at;
+         DROP TABLE pending_joins; DROP TABLE command_audit; DROP TABLE command_receipts;
          PRAGMA user_version = 2;",
     )
     .unwrap();
