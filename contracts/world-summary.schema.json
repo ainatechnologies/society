@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WorldSummary",
+  "type": "object",
+  "required": [
+    "businesses_operating",
+    "country",
+    "couples_married",
+    "date",
+    "employed",
+    "engine_version",
+    "events",
+    "friendships",
+    "households",
+    "income_tax_percent",
+    "money_in_settlement",
+    "municipality_balance",
+    "population",
+    "settlement",
+    "state_hash",
+    "tick",
+    "unemployment_rate"
+  ],
+  "properties": {
+    "businesses_operating": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "country": {
+      "type": "string"
+    },
+    "couples_married": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "date": {
+      "type": "string"
+    },
+    "employed": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "engine_version": {
+      "type": "string"
+    },
+    "events": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "friendships": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "households": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "income_tax_percent": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "money_in_settlement": {
+      "type": "string"
+    },
+    "municipality_balance": {
+      "type": "string"
+    },
+    "population": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "settlement": {
+      "type": "string"
+    },
+    "state_hash": {
+      "type": "string"
+    },
+    "tick": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "unemployment_rate": {
+      "type": "number",
+      "format": "double"
+    }
+  }
+}

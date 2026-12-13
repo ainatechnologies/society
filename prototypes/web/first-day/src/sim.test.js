@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
+import { cafe, home, homeStart, isInside, isOnCarriageway, recoverPosition, streetYaw } from './lane.ts';
+import { openRoomDoor } from './doorway.ts';
+
+test('default street framing follows the carriageway, not the façades', () => {
+  assert.ok(!isOnCarriageway(homeStart));
+  assert.ok(!isOnCarriageway({z:cafe.z1}));
+  assert.ok(isOnCarriageway({z:-5}));
+  assert.equal(Math.sin(streetYaw),-1);
+});
+
+test('authored facade openings clear the room exit without removing the adjacent wall', () => {
+  for (const [room, name, face] of [[home, 'home', -16.75], [cafe, 'cafe', -13.26]]) {
+    const street = new T.Group();
+    const facade = new T.Group();
+    facade.name = T.PropertyBinding.sanitizeNodeName(`bldg_${name}_01.001`);
+    facade.position.set(room.door, 1.5, face);
+    facade.add(new T.Mesh(new T.BoxGeometry(5, 3, 0.2)));
+    street.add(facade);
+    street.updateMatrixWorld(true);
+    const hits = x => new T.Raycaster(new T.Vector3(x, 1.2, room.z1 + 1), new T.Vector3(0, 0, -1)).intersectObject(facade).length;
+    assert.ok(hits(room.door));
+    openRoomDoor(street, room, `bldg_${name}_01.001`);
+    assert.equal(hits(room.door), 0);
+    assert.ok(hits(room.door + room.opening + 0.25));
+  }
+});
+
+test('legacy saves retain progress and enter the new map at a playable location', () => {
+  const old = { ...create('Ayar', 'local').view(), version:1, position:{x:7.8,z:-8.3}, heardFamily:true, relationships:{'cit-1':2} };
+  globalThis.localStorage = { getItem: name => name===key?JSON.stringify(old):null };
+  try {
+    const view=load().view();
+    assert.equal(view.version,2);
+    assert.deepEqual(view.position,homeStart);
+    assert.equal(view.heardFamily,true);
+    assert.equal(view.relationships['cit-1'],2);
+    assert.equal(balance(view),1600);
+    for(const [i,room] of [home,cafe].entries())
+      assert.ok(['home','work','stroll'].every(activity=>isInside(room,citizens[i][activity])));
+  } finally { delete globalThis.localStorage; }
+});
+
+test('restored saves clear current colliders and world bounds without losing progress', () => {
+  const current = { ...create('Ayar', 'local').view(), heardFamily:true, relationships:{'cit-1':2} };
+  const wall = {x:home.door-1.2,z:home.z1+0.2};
+  const table = {x:6.18,z:-16.2};
+  const blocked = (x,z,r) => (x+r<home.door-home.opening && Math.abs(z-home.z1)<r+0.1)
+    || (Math.abs(x-table.x)<r+0.5 && Math.abs(z-table.z)<r+0.5);
+  const cases = [[wall,homeStart],[table,{x:cafe.door,z:cafe.z1-2.65}],
+    [{x:100,z:0},{x:-27,z:-4.5}],[{x:0,z:-4},{x:0,z:-4}]];
+  try {
+    for(const [position,expected] of cases) {
+      globalThis.localStorage = { getItem: name => name===key?JSON.stringify({...current,position}):null };
+      const view=load(point=>recoverPosition(point,blocked)).view();
+      assert.deepEqual(view.position,expected);
+      assert.equal(view.heardFamily,true);
+      assert.equal(view.relationships['cit-1'],2);
+      assert.equal(balance(view),1600);
+    }
+  } finally { delete globalThis.localStorage; }
+});
+
+test('commands validate funds and apply a balanced, once-per-day shift', () => {
+  const s = create('Ayar', 'apprentice');
+  assert.equal(s.dispatch({type:'EatMeal',item:'meal'}), false);
+  assert.equal(s.dispatch({type:'CompleteShift'}), false);
+  assert.equal(s.dispatch({type:'ApplyForJob',business:'biz-1'}), true);
+  assert.equal(s.dispatch({type:'CompleteShift'}), true);
+  assert.equal(s.dispatch({type:'ApplyForJob',business:'biz-1'}), false);
+  assert.equal(s.dispatch({type:'EatMeal',item:'meal'}), true);
+  const view = s.view();
+  assert.equal(balance(view), 3000);
+  assert.equal(balance(view,'acct-0')+balance(view,'acct-2')+balance(view,'acct-3'), 0);
+  assert.equal(view.relationships['cit-2'], 3);
+});
+
+test('save round trip preserves identity, ledger and relationships without storage', () => {
+  const s = create('Zaral', 'local');
+  s.dispatch({type:'BuyGroceries',item:'tea'});
+  s.save();
+  const restored = load().view();
+  assert.equal(restored.name, 'Zaral');
+  assert.equal(balance(restored), 600);
+  assert.equal(restored.relationships['cit-2'], 1);
+});
+
+test('seeded variation, capped delta and hourly routine transitions', () => {
+  const a = rng(197), b = rng(197);
+  assert.deepEqual([a(), a(), a()], [b(), b(), b()]);
+  const s = create('Zaral', 'local'), start = s.view().time;
+  s.advance(10);
+  assert.ok(Math.abs(s.view().time - start - 1/600) < 1e-9);
+  assert.equal(s.view().tick, 8);
+  const c = citizens.find(c => c.id === 'cit-3');
+  assert.equal(routine(c, 8).activity, 'at home');
+  assert.equal(routine(c, 9).activity, 'at work');
+  assert.equal(routine(c, 11).activity, 'on a break');
+});

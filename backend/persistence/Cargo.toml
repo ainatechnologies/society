@@ -1,0 +1,18 @@
+[package]
+name = "society-persistence"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[dependencies]
+fs2 = "0.4"
+rusqlite = { version = "0.31", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+society-identity = { path = "../identity" }
+society-sim = { path = "../../simulation" }
+thiserror = "2"
+uuid = "1"
+
+[dev-dependencies]
+tempfile = "3"
