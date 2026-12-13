@@ -175,6 +175,9 @@ fn settle_final_wages(w: &mut World, c: CitizenId, b: BusinessId) {
         .expect("within balance");
     w.citizens[c.idx()].stats.wages_earned += gross - tax;
     w.businesses[b.idx()].stats.expenses_month += gross;
+    if payer == MUNICIPALITY {
+        w.municipality.spend_this_month += gross;
+    }
 }
 
 fn detach(w: &mut World, c: CitizenId, b: BusinessId) {
