@@ -1040,7 +1040,7 @@ def animation(scene, rig, body):
 def main():
     global SCALE, FLOOR, WIDTH, DEPTH
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=ROOT / "nahrabad-citizen-01.blend")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--height-m", type=float, default=1.76)
     parser.add_argument("--hair", choices=("swept", "short"), default="swept")
     parser.add_argument("--build", choices=("slender", "regular", "broad"), default="regular")
@@ -1151,7 +1151,8 @@ def main():
     rig.select_set(False)
     body.select_set(True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(options.output.resolve()), compress=True)
+    output = options.output or ROOT / f"{rig['asset_id']}.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(output.resolve()), compress=True)
 
 
 if __name__ == "__main__":
