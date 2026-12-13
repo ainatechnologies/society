@@ -1,0 +1,90 @@
+{
+  "cast": {
+    "mina": {"name":"Mina","role":"family"},
+    "farid": {"name":"Farid","role":"neighbour"},
+    "leila": {"name":"Leila","role":"cafe_owner"},
+    "navid": {"name":"Navid","role":"printer"}
+  },
+  "lines": [
+    {
+      "id":"home_tea","role":"family","location":"home","period":"morning",
+      "text": "I left you some tea. If you’re heading into Nahrabad, take the early bus. The one after it fills up at the market."
+    },
+    {
+      "id":"home_bus","role":"family","location":"home","period":"morning",
+      "text": "The stop by the lane still doesn’t have a sign. Wait where Farid leaves his bicycle."
+    },
+    {
+      "id":"home_evening","speaker":"mina","location":"home","period":"evening",
+      "text": "There’s a bowl for you under the lid. Tell me about your day after you’ve had something to eat."
+    },
+    {
+      "id":"lane_greeting","role":"neighbour","location":"residential_lane",
+      "text": "If I don’t oil this chain now I’ll forget it for another week."
+    },
+    {
+      "id":"lane_warm","speaker":"farid","location":"residential_lane","relationship":{"min_warmth":2,"min_trust":1},"priority":1,
+      "text": "Come knock if the bus leaves you stranded. I make that drive most days, and the passenger seat is usually empty."
+    },
+    {
+      "id":"lane_detour_experienced","speaker":"farid","location":"residential_lane","knowledge":{"fact":"market_bus_detour","source":"experienced"},"priority":2,
+      "text": "I saw them move the bus stop to the east gate. The market paving’s still wet."
+    },
+    {
+      "id":"lane_detour_told_by","speaker":"farid","location":"residential_lane","knowledge":{"fact":"market_bus_detour","source":"told_by"},"priority":2,
+      "text": "Someone who’s been by the market told me the bus is stopping at the east gate today."
+    },
+    {
+      "id":"lane_detour_rumour","speaker":"farid","location":"residential_lane","knowledge":{"fact":"market_bus_detour","source":"rumour"},"priority":2,
+      "text": "I heard they might move the market bus stop to the east gate. I’d check before walking all the way round."
+    },
+    {
+      "id":"cafe_greeting","role":"cafe_owner","location":"sun_cafe",
+      "text": "Have a seat wherever you like. I’m just wiping down the counter."
+    },
+    {
+      "id":"cafe_offer","speaker":"leila","location":"sun_cafe","stage":"offered","priority":1,
+      "text": "My new menus are ready at Navid’s shop in the commercial district. I can’t close up to fetch them. If you’re going that way, could you bring them here before two?"
+    },
+    {
+      "id":"cafe_waiting","speaker":"leila","location":"sun_cafe","stage":"promised","priority":1,"collected_menus":false,
+      "text": "Tell Navid they’re for the Sun Café. If you’re running late, I’ll ask my brother to go when his shift ends."
+    },
+    {
+      "id":"cafe_handoff","speaker":"leila","location":"sun_cafe","stage":"promised","priority":1,"collected_menus":true,
+      "text": "You made it! Set the menus beside the till so I can take the old ones off the tables."
+    },
+    {
+      "id":"cafe_delivered","speaker":"leila","location":"sun_cafe","stage":"delivered","priority":1,"knowledge":{"fact":"first_day.menus_delivered","source":"experienced"},
+      "text": "Thank you. I was getting tired of explaining which prices were wrong."
+    },
+    {
+      "id":"cafe_future_work","speaker":"leila","location":"sun_cafe","stage":"delivered","priority":2,"relationship":{"min_trust":2,"min_professional_respect":1},"knowledge":{"fact":"first_day.menus_delivered","source":"experienced"},
+      "text": "You saved me a trip and a closed sign. If you’re looking for regular work, come by tomorrow and we can talk about the breakfast shift."
+    },
+    {
+      "id":"cafe_declined","speaker":"leila","location":"sun_cafe","stage":"declined","priority":1,"knowledge":{"fact":"first_day.menus_declined","source":"experienced"},
+      "text": "Thanks for saying no up front. My brother can collect them after his shift; I’ll keep the old ones on the tables until then."
+    },
+    {
+      "id":"cafe_reassigned","speaker":"leila","location":"sun_cafe","stage":"reassigned","priority":1,"knowledge":{"fact":"first_day.menus_reassigned","source":"experienced","tell_player":true},
+      "text": "Don’t make a special trip. I sent my brother for the menus at two."
+    },
+    {
+      "id":"cafe_missed","speaker":"leila","location":"sun_cafe","stage":"missed","priority":1,"collected_menus":false,"knowledge":{"fact":"first_day.menus_missed","source":"experienced","tell_player":true},
+      "text": "My brother went for the menus at two. If you can’t make it next time, please tell me before I start setting the tables."
+    },
+    {
+      "id":"cafe_missed_collected","speaker":"leila","location":"sun_cafe","stage":"missed","priority":1,"collected_menus":true,"knowledge":{"fact":"first_day.menus_missed","source":"experienced","tell_player":true},
+      "text": "I had to write prices on scraps for lunch. You can leave those menus by the till; I’ll put them out tomorrow."
+    },
+    {
+      "id":"shop_work","role":"printer","location":"commercial_print_shop",
+      "text": "Are you looking for work? I need someone who can keep orders straight on market days. No opening today, but ask me again next week."
+    },
+    {
+      "id":"shop_pickup","speaker":"navid","location":"commercial_print_shop","stage":"promised","collected_menus":false,"priority":1,
+      "text": "Sun Café? The menus are in that blue envelope. Keep it flat if you can; the corners bend easily."
+    }
+  ]
+}
