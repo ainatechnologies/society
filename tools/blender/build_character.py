@@ -239,7 +239,7 @@ def skin_surface(skin, maps):
     links.new(scatter.outputs[0], shader.inputs["Subsurface Weight"])
 
 
-def skin_paint(body, points, remap, eyes, tone):
+def skin_paint(body, points, remap, eyes, tone, hero=False):
     layer = body.data.color_attributes.new(name="Complexion", type="BYTE_COLOR", domain="POINT")
     surface = body.data.color_attributes.new(name="SkinResponse", type="FLOAT_COLOR", domain="POINT")
     body.data.color_attributes.active_color = layer
@@ -258,6 +258,9 @@ def skin_paint(body, points, remap, eyes, tone):
             beard = min(1, max(0, (front - .4) * 2.0))
             beard *= min(1, .84 * point_gauss(h, 6.73, .20) + .45 * point_gauss(h, 7.00, .069) *
                          point_gauss(x, .15, .20))
+            if hero:
+                beard = min(1, beard * 1.38 + .40 * point_gauss(x, .58, .23) *
+                            point_gauss(h, 6.82, .29) * min(1, max(0, (front - .30) * 2)))
             shape = 6.865 + .023 * point_gauss(x, .095, .06) - .06 * (x / .38) ** 2
             lip = point_gauss(x, .0, .29) * point_gauss(h, shape, .095) * min(1, max(0, (front - 1.30) * 9))
             nose = point_gauss(x, .13, .14) * point_gauss(h, eyes.y - .39, .18) * face
@@ -427,7 +430,7 @@ def drape_rows(rows, steps):
             for a, b in zip(rows, rows[1:]) for k in range(steps)] + [rows[-1]]
 
 
-def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
+def garment(rig, bvh, transfer, dest, sleeve_axis, palette, hero=False):
     swatch = Vector((.027, .115, .105) if palette == "mineral-teal" else (.142, .055, .034))
     cotton = material(f"Kurta · {palette} cotton", swatch, .82)
     trim = material("Kurta · bias binding", swatch * .72, .77)
@@ -436,6 +439,14 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
     buttons = material("Kurta · natural horn", (.092, .058, .033), .4)
     pants = material("Trousers · warm undyed twill", (.32, .248, .157), .84)
     pants_trim = material("Trousers · folded cuff", (.255, .194, .121), .85)
+    if hero:
+        cotton = material("Shirt · flax linen", (.49, .365, .228), .87)
+        trim = material("Shirt · folded linen", (.423, .303, .19), .86)
+        thread = material("Shirt · flax topstitch", (.59, .458, .309), .88)
+        placket = material("Shirt · linen facing", (.455, .333, .205), .86)
+        buttons = material("Shirt · matte olivewood", (.193, .121, .064), .53)
+        pants = material("Trousers · charcoal twill", (.042, .048, .046), .83)
+        pants_trim = material("Trousers · charcoal cuff", (.034, .040, .038), .84)
     for mats, twill in (((cotton, trim), False), ((pants, pants_trim), True)):
         image = weave_map(twill)
         for mat in mats:
@@ -458,7 +469,21 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         (5.57, 1.69, -.82, 1.08, .023), (5.84, 1.42, -.72, .96, .017),
         (6.01, 1.22, -.63, .91, .012), (6.12, 1.01, -.53, .89, .009),
     ]
+    if hero:
+        rows = [(-.93, 1.91, -1.00, 1.41, .071), (-.87, 1.92, -1.01, 1.42, .072),
+                (-.48, 1.90, -1.10, 1.42, .081), (.02, 1.88, -1.15, 1.43, .083)] + rows[7:]
     rows = drape_rows(rows, 3)
+
+    def tailor(p, a):
+        if hero:
+            h = p.y
+            p.y += .26 * math.sin(a) ** 4 * point_gauss(h, -.93, .29)
+            p.y -= .33 * math.cos(a) ** 34 * point_gauss(h, 6.12, .34)
+            p.z += .055 * math.sin(10 * h - 5.8 * a + .9 * math.sin(2 * a)) * (
+                point_gauss(h, .05 + .32 * math.sin(a), 1.3) +
+                .66 * point_gauss(h, 3.44 + .46 * math.sin(a), .44)
+            )
+        return p
 
     def shirt_weights(p):
         x, h, _ = p
@@ -483,17 +508,22 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         t = math.asin(max(-1, min(1, x / width)))
         wave = fold * (.48 * math.sin(5 * t + 1.4 * h) +
                        .28 * math.cos(9 * t - .9 * h) + .24 * math.sin(13 * t + .8 * h))
-        return Vector((x, h, (f + b) / 2 + ((f - b) / 2 + wave) * math.cos(t) + delta))
+        return tailor(Vector((x, h, (f + b) / 2 + ((f - b) / 2 + wave) * math.cos(t) + delta)), t)
 
     bodice = [list(torso_ring(r)) for r in rows]
     for ring, (h, width, *_) in zip(bodice, rows):
         for i, p in enumerate(ring):
             a = i * TAU / len(ring)
+            if hero:
+                tailor(p, a)
+                p.y -= .10 * (abs(p.x) / width) ** 3 * point_gauss(h, 5.52, .60)
+                continue
             fall = point_gauss(h, -2.60, 1.50)
             p.z += fall * (.087 * math.sin(7 * a + .34 * h) + .066 * math.cos(4 * a - .48 * h)) * math.cos(a)
             p.y += fall * (.055 * math.sin(3 * a + .63) + .042 * math.cos(7 * a))
             p.y -= .13 * (abs(p.x) / width) ** 3 * point_gauss(h, 5.52, .60)
-    kurta = loft("Kurta_Body", bodice, [cotton, trim], dest, rig,
+    style = "LinenShirt" if hero else "Kurta"
+    kurta = loft(f"{style}_Body", bodice, [cotton, trim], dest, rig,
                  shirt_weights, material_rows={0: 1, len(rows) - 2: 1})
     subd(kurta)
     collar = [(6.08, 1.061, -.552, .887, .006), (6.13, 1.012, -.539, .896, .006),
@@ -504,15 +534,37 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         for p in ring:
             p.y -= (j / 3) * .16 * point_gauss(p.x, 0, .15) if p.z > .55 else 0
         ring_set.append(ring)
-    ob = loft("Kurta_StandCollar", ring_set, [trim, cotton], dest, rig, shirt_weights,
-              material_rows={1: 1})
-    subd(ob)
+    if hero:
+        collar_points, collar_faces = [], []
+        for side in (-1, 1):
+            start = len(collar_points)
+            for angle in (.29, .43, .62, .83, 1.03, 1.25, 1.51, 1.83, 2.2, 2.58, 2.86, math.pi):
+                a = angle * side
+                flare = point_gauss(angle, .54, .32)
+                root = Vector((.72 * math.sin(a), 6.30 - .26 * max(0, math.cos(a)) ** 2,
+                               .21 + .66 * math.cos(a)))
+                fold = Vector((.83 * math.sin(a), root.y + .035, .21 + .76 * math.cos(a)))
+                edge = Vector(((.96 + .60 * flare) * math.sin(a), 6.07 - .45 * flare,
+                               .22 + (.76 + .42 * flare) * math.cos(a)))
+                collar_points.extend((root, fold, edge))
+            for j in range(11):
+                for k in range(2):
+                    i = start + j * 3 + k
+                    face = (i, i + 3, i + 4, i + 1)
+                    collar_faces.append(face if side > 0 else face[::-1])
+        ob = mesh("LinenShirt_PointCollar", [world(p) for p in collar_points], collar_faces, [trim], dest)
+        attach(ob, rig, [shirt_weights(p) for p in collar_points])
+    else:
+        ob = loft("Kurta_StandCollar", ring_set, [trim, cotton], dest, rig, shirt_weights,
+                  material_rows={1: 1})
+        subd(ob)
+    hero_legs = []
     for sign, side in ((1, "L"), (-1, "R")):
         arm = [Vector((sign * v.x, v.y, v.z)) for v in sleeve_axis]
         sleeve = []
         angles = 48
         for j in range(49):
-            t = j / 48
+            t = j / 48 * (.76 if hero else 1)
             if t < .54:
                 center = arm[0].lerp(arm[1], t / .54)
                 tangent = (arm[1] - arm[0]).normalized()
@@ -536,13 +588,17 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
                 crease *= .53 + .47 * math.cos(a - .55) ** 2
                 crease += .048 * point_gauss(t, .90, .16) * math.sin(78 * t + 3 * a)
                 fit = min(1.0, .51 + 3.5 * t)
+                if hero:
+                    seam += (.095 * point_gauss(t, .721, .015) + .070 * point_gauss(t, .752, .013)
+                             - .032 * point_gauss(t, .28, .22))
+                    crease += .046 * point_gauss(t, .65, .10) * math.sin(84 * t - 2.3 * a)
                 ring.append(center + ray * (base + seam + crease) * fit)
             sleeve.append(ring if sign > 0 else ring[::-1])
-        ob = loft(f"Kurta_Sleeve_{side}", sleeve, [cotton, trim], dest, rig, transfer,
+        ob = loft(f"{style}_Sleeve_{side}", sleeve, [cotton, trim], dest, rig, transfer,
                   material_rows={j: 1 for j in range(44, 48)})
         subd(ob)
         contour = sleeve[44] + [sleeve[44][0]]
-        detail_tubes(f"Kurta_CuffTopstitch_{side}", [contour], [.008], [thread], dest, rig, transfer)
+        detail_tubes(f"{style}_CuffTopstitch_{side}", [contour], [.008], [thread], dest, rig, transfer)
 
         def leg_weights(p):
             z = p.y
@@ -563,6 +619,12 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         ]
         rings = []
         for h, cx, w, b, f, fold in drape_rows(leg_rows, 4):
+            if hero:
+                if h > -3.22:
+                    break
+                w *= .94
+                b, f = b * .94, f * .94
+                fold *= .74
             ring = []
             for i, v in enumerate(torso_ring((h, w, b, f, fold), 48)):
                 a = i * TAU / 48
@@ -571,11 +633,32 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
                 gather = .076 * point_gauss(knee, 0, .82) * math.sin(knee * 10 + .62 * math.sin(2 * a))
                 gather *= .64 + .36 * math.cos(a + .6 * sign)
                 gather += .078 * point_gauss(ankle, 0, .48) * math.sin(ankle * 20)
-                ring.append(v + Vector((sign * cx + gather * math.sin(a), 0, gather * math.cos(a))))
+                if hero:
+                    ring.append(Vector((sign * (cx + v.x + .7 * gather * math.sin(a)),
+                                        v.y, v.z + .7 * gather * math.cos(a))))
+                else:
+                    ring.append(v + Vector((sign * cx + gather * math.sin(a), 0, gather * math.cos(a))))
             rings.append(ring)
+        if hero:
+            hero_legs.append((sign, rings))
+            continue
         ob = loft(f"Trousers_{side}", rings, [pants, pants_trim], dest, rig, leg_weights,
                   material_rows={j: 1 for j in range(8)})
         subd(ob)
+
+    if hero:
+        hero_trousers(hero_legs, [pants, pants_trim], dest, rig, transfer)
+        heights = [-.93 + i * .14 for i in range(47)] + [5.58, 5.73]
+        verts = [front(x, h, .043) for h in heights for x in (-.139, .139)]
+        ob = mesh("LinenShirt_ButtonPlacket", [world(p) for p in verts],
+                  [(i, i + 1, i + 3, i + 2) for i in range(0, len(verts) - 2, 2)], [placket], dest)
+        attach(ob, rig, [shirt_weights(p) for p in verts])
+        for i, h in enumerate((-.48, .49, 1.46, 2.43, 3.40, 4.37, 5.34)):
+            p = front(.011, h, .061)
+            rings = [[p + Vector((radius * math.sin(t * TAU / 18), radius * math.cos(t * TAU / 18), d))
+                      for t in range(18)] for d, radius in ((0, .064), (.024, .069), (.041, .056))]
+            loft(f"LinenShirt_Button_{i + 1}", rings, [buttons], dest, rig, shirt_weights, caps=True)
+        return
 
     # The overlap panel and chest pocket follow the sewn bodice rather than the body.
     verts = [front(x, h) for h in (4.39, 4.46, 4.8, 5.16, 5.52, 6.10) for x in (-.14, .15)]
@@ -611,8 +694,55 @@ def garment(rig, bvh, transfer, dest, sleeve_axis, palette):
         loft(f"Kurta_HornButton_{j + 1}", rings, [buttons], dest, rig, shirt_weights, caps=True)
 
 
-def shoes(rig, dest):
+def hero_trousers(legs, mats, dest, rig, transfer):
+    points, faces, uv, cuffs, crotch = [], [], [], [], {}
+    count = len(legs[0][1][0])
+    for sign, rings in legs:
+        last = rings[-1]
+        waist = []
+        for i in range(count):
+            a = i * TAU / count
+            outer = i < count // 2
+            waist.append(Vector((sign * 1.75 * max(0, math.sin(a)),
+                                 -.49 if outer else -.49 - 1.88 * abs(math.sin(a)) ** .74,
+                                 .17 + .80 * math.cos(a))))
+        rows = rings + [[a.lerp(b, j / 15) for a, b in zip(last, waist)] for j in range(1, 16)]
+        indices = []
+        for j, row in enumerate(rows):
+            ring = []
+            for i, p in enumerate(row):
+                shared = j == len(rows) - 1 and (i == 0 or i >= count // 2)
+                if shared and i in crotch:
+                    ring.append(crotch[i])
+                else:
+                    ring.append(len(points))
+                    if shared:
+                        crotch[i] = len(points)
+                    points.append(p)
+            indices.append(ring)
+        for j, (lower, upper) in enumerate(zip(indices, indices[1:])):
+            for i in range(count):
+                n = (i + 1) % count
+                face = (lower[i], lower[n], upper[n], upper[i])
+                tex = ((i/count, j/(len(rows)-1)), ((i+1)/count, j/(len(rows)-1)),
+                       ((i+1)/count, (j+1)/(len(rows)-1)), (i/count, (j+1)/(len(rows)-1)))
+                faces.append(face if sign > 0 else face[::-1])
+                uv.append(tex if sign > 0 else tex[::-1])
+                if j < 7:
+                    cuffs.append(len(faces) - 1)
+    ob = mesh("Trousers_Tailored", [world(p) for p in points], faces, mats, dest, uv)
+    for i in cuffs:
+        ob.data.polygons[i].material_index = 1
+    attach(ob, rig, [transfer(p) for p in points])
+    subd(ob)
+
+
+def shoes(rig, dest, hero=False):
     leather = material("Shoes · waxed walnut upper", (.103, .044, .022), .38, scale=410)
+    if hero:
+        upper = leather.node_tree.nodes.get("Principled BSDF")
+        upper.inputs["Base Color"].default_value = (.062, .035, .021, 1)
+        upper.inputs["Roughness"].default_value = .58
     welt_mat = material("Shoes · stitched welt", (.067, .034, .018), .66)
     rubber = material("Shoes · charcoal rubber", (.028, .023, .019), .82)
     thread = material("Shoes · flax thread", (.29, .166, .075), .8)
@@ -820,6 +950,58 @@ def studio(scene, dest):
     scene.render.image_settings.file_format = "PNG"
 
 
+def wire_glasses(eyes, rig, dest):
+    center = world(eyes)
+    lines, radii = [], []
+    for side in (-1, 1):
+        ring = []
+        for i in range(65):
+            a = i * TAU / 64
+            x = center.x + .024 * math.cos(a)
+            ring.append(Vector((side * x, center.y - .030 + .16 * x,
+                                center.z + .015 * math.sin(a) - .001 * math.cos(a))))
+        lines.append(ring)
+        lines.append([Vector((side * x, y, center.z + z)) for x, y, z in [
+            (center.x + .024, center.y - .021, -.001), (.066, -.136, .001),
+            (.074, -.104, .001), (.079, -.039, .000), (.079, -.008, -.005),
+            (.074, .004, -.012)
+        ]])
+        radii.extend((.00083, .00100))
+    lines.append([Vector((x, center.y + y, center.z + z)) for x, y, z in [
+        (-.010, -.028, .001), (-.006, -.040, .007), (0, -.044, .009),
+        (.006, -.040, .007), (.010, -.028, .001)
+    ]])
+    radii.append(.00081)
+    bronze = material("Eyewear · aged bronze", (.24, .15, .073), .31, metallic=.82)
+    # detail_tubes works in the fitting mesh's decimeter coordinates.
+    fitting = [[Vector((p.x / (SCALE * WIDTH), FLOOR + p.z / SCALE, -p.y / (SCALE * DEPTH)))
+                for p in line] for line in lines]
+    detail_tubes("Hero_Glasses", fitting, [radius / SCALE for radius in radii],
+                 [bronze], dest, rig, lambda _: {"head": 1})
+
+
+def load_hero_stage(scene, path):
+    names = ["Hero lighting · GoldenHour", "Hero lighting · DuskTeaHouse"]
+    cameras = ["GoldenHour", "DuskTeaHouse"]
+    with bpy.data.libraries.load(str(path.resolve())) as (source, target):
+        if not (set(names) <= set(source.collections) and set(cameras) <= set(source.objects)):
+            raise ValueError("The stage blend must contain both hero lighting collections and cameras")
+        target.collections = names
+        target.objects = cameras
+    for item in target.collections:
+        scene.collection.children.link(item)
+    for camera in target.objects:
+        scene.collection.objects.link(camera)
+    golden = bpy.data.objects["GoldenHour"]
+    golden.data.dof.focus_distance = 2.83
+    golden.rotation_euler = (Vector((.29, .31, 1.42)) - golden.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.data.objects["DuskTeaHouse"].data.dof.focus_distance = 2.48
+    bpy.data.lights["Late sun · street"].energy = 3.3
+    bpy.data.lights["Warm storefront bounce"].energy = 265
+    bpy.data.lights["Pendant above the chai"].energy = 125
+    bpy.data.lights["Amber light inside"].energy = 92
+
+
 def animation(scene, rig, body):
     def rotation(name, axis, magnitude, frame):
         bone = rig.pose.bones[name]
@@ -858,13 +1040,17 @@ def animation(scene, rig, body):
 def main():
     global SCALE, FLOOR, WIDTH, DEPTH
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", type=Path, default=ROOT / "nahrabad-citizen-01.blend")
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--height-m", type=float, default=1.76)
     parser.add_argument("--hair", choices=("swept", "short"), default="swept")
     parser.add_argument("--build", choices=("slender", "regular", "broad"), default="regular")
     parser.add_argument("--complexion", choices=("warm", "deep"), default="warm")
     parser.add_argument("--palette", choices=("mineral-teal", "brick"), default="mineral-teal")
+    parser.add_argument("--hero", action="store_true")
+    parser.add_argument("--stage-from", type=Path)
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    if options.stage_from and not options.hero:
+        parser.error("--stage-from requires --hero")
     if not 1.62 <= options.height_m <= 1.93:
         parser.error("--height-m must be between 1.62 and 1.93")
     WIDTH, DEPTH = {"slender": (.96, .94), "regular": (1, 1), "broad": (1.06, 1.04)}[options.build]
@@ -876,7 +1062,7 @@ def main():
     anatomy = collection("Anatomy", character)
     wardrobe = collection("Wardrobe", character)
     grooming = collection("Grooming", character)
-    stage = collection("STUDIO · not exported", scene.collection)
+    stage = collection("Hero lighting · Studio" if options.hero else "STUDIO · not exported", scene.collection)
     authoring = collection("AUTHORING · full body fitting mesh", scene.collection)
     authoring.hide_render = True
     authoring.hide_viewport = True
@@ -890,6 +1076,10 @@ def main():
             for index, delta in target(archive, path):
                 points[index] += weight * delta
         refine_anatomy(points, groups)
+        if options.hero:
+            for point in points:
+                jaw = point_gauss(point.y, 6.73, .23) * point_gauss(abs(point.x), .54, .30)
+                point.x *= 1 + .026 * jaw
         body_faces = groups["body"]
         ids = sorted({i for row in body_faces for i, _ in row})
         FLOOR = -8.02
@@ -900,16 +1090,21 @@ def main():
         skin = material("Skin · warm umber complexion", tuple(tone * c for c in (.244, .107, .061)), .57)
         fitting, fitting_map = obj_part("Body_Fitting", points, uv, body_faces, skin, authoring)
         def exposed(index):
-            x, h, _ = points[index]
+            x, h, forward = points[index]
+            if options.hero:
+                neck = h > 5.40 + .69 * min(1, abs(x) / .58)
+                upper_chest = h > 5.23 and abs(x) < .78 and forward > .63
+                forearm = abs(x) > 3.65 and h < 3.34
+                return h > 6.26 or (neck and abs(x) < .74) or upper_chest or forearm
             return h > 6.26 or (h > 6.07 and abs(x) < .77) or (abs(x) > 4.67 and h < 2.45)
         visible_faces = [f for f in body_faces if all(exposed(i) for i, _ in f)]
         body, remap = obj_part("Body", points, uv, visible_faces, skin, anatomy)
         eyes = sum((points[i] for i in sorted({i for f in groups["helper-l-eye"] for i, _ in f})), Vector()) / 72
         for item, mapping in ((body, remap), (fitting, fitting_map)):
-            skin_paint(item, points, mapping, eyes, tone)
+            skin_paint(item, points, mapping, eyes, tone, options.hero)
             blend_shapes(archive, item, mapping)
             attach(item, rig, [normalize(weights[i]) for i in mapping])
-        skin_surface(skin, bake_skin(fitting))
+        skin_surface(skin, bake_skin(fitting, stubble=options.hero))
         subd(body, 2)
         make_eyes(archive, points, rig, anatomy)
         enamel = material("Enamel", (.77, .69, .54), .29)
@@ -922,23 +1117,29 @@ def main():
             ob, _ = obj_part(name, points, uv, groups[group], mat, anatomy)
             bound(ob, rig, joint)
             subd(ob)
-        brows = hair_and_brows(bvh, eyes, rig, grooming, options.hair, tone)
+        crop = "short" if options.hero else options.hair
+        brows = hair_and_brows(bvh, eyes, rig, grooming, crop, tone)
         brow_morphs(body, brows)
         transfer = skin_transfer(points, fitting_map, weights)
         garment(rig, bvh, transfer, wardrobe, [Vector(v) for v in ((1.40, 5.13, .14),
-                (3.37, 3.43, .14), (4.63, 2.28, 1.79))], options.palette)
-        shoes(rig, wardrobe)
-    rig["asset_id"] = "nahrabad-citizen-01"
+                (3.37, 3.43, .14), (4.63, 2.28, 1.79))], options.palette, options.hero)
+        if options.hero:
+            wire_glasses(eyes, rig, wardrobe)
+        shoes(rig, wardrobe, options.hero)
+    rig["asset_id"] = "nahrabad-hero-01" if options.hero else "nahrabad-citizen-01"
     rig["fictional_name"] = "Adeel Mehran"
-    rig["starting_age_years"] = 24
+    rig["starting_age_years"] = 27 if options.hero else 24
     rig["height_m"] = options.height_m
-    rig["hair_style"] = options.hair
+    rig["hair_style"] = crop
     rig["body_build"] = options.build
     rig["complexion"] = options.complexion
-    rig["wardrobe_palette"] = options.palette
-    rig["style"] = "Nahrabad everyday: cotton kurta, twill trousers, leather slip-ons"
+    rig["wardrobe_palette"] = "flax-charcoal" if options.hero else options.palette
+    rig["style"] = ("Flax linen shirt, charcoal trousers, leather slip-ons, wire glasses" if options.hero else
+                    "Nahrabad everyday: cotton kurta, twill trousers, leather slip-ons")
     rig["voice_key"] = "unassigned"
     studio(scene, stage)
+    if options.stage_from:
+        load_hero_stage(scene, options.stage_from)
     animation(scene, rig, body)
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -950,7 +1151,8 @@ def main():
     rig.select_set(False)
     body.select_set(True)
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(options.output.resolve()), compress=True)
+    output = options.output or ROOT / f"{rig['asset_id']}.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(output.resolve()), compress=True)
 
 
 if __name__ == "__main__":
