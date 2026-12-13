@@ -73,7 +73,11 @@ pub(crate) async fn serve(stream: TcpStream, registry: &BTreeMap<String, Room>) 
         },
     )
     .await?;
-    let mut previous = session.view.borrow_and_update().clone();
+    let first_view = session.view.borrow_and_update().clone();
+    let mut previous = match first_view {
+        Ok(view) => view,
+        Err(code) => return reject(&mut write, None, code).await,
+    };
     send(
         &mut write,
         ServerMessage::Snapshot {
@@ -93,7 +97,11 @@ pub(crate) async fn serve(stream: TcpStream, registry: &BTreeMap<String, Room>) 
                 if changed.is_err() {
                     return Ok(());
                 }
-                let next = session.view.borrow_and_update().clone();
+                let update = session.view.borrow_and_update().clone();
+                let next = match update {
+                    Ok(view) => view,
+                    Err(code) => return reject(&mut write, None, code).await,
+                };
                 if let Some(delta) = delta(&previous, &next) {
                     send(&mut write, delta).await?;
                 }
@@ -108,6 +116,9 @@ pub(crate) async fn serve(stream: TcpStream, registry: &BTreeMap<String, Room>) 
                 match incoming {
                     Ok(ClientMessage::Act { request_id, intent }) => match room.act(&session, request_id, intent).await {
                         Ok(receipt) => send(&mut write, ServerMessage::Accepted { request_id, receipt }).await?,
+                        Err(Rejection::Protocol(code @ ErrorCode::SessionExpired)) => {
+                            return reject(&mut write, Some(request_id), code).await;
+                        }
                         Err(Rejection::Protocol(code)) => reject(&mut write, Some(request_id), code).await?,
                         Err(Rejection::Engine(error)) => send(&mut write, ServerMessage::CommandRejected { request_id, error }).await?,
                     },

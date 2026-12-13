@@ -33,6 +33,8 @@ session using the current token and rotates the token on successful resume. Repl
 token with the one in each `welcome`. If you did not receive `welcome`, retry with your original
 credential. Server snapshots do not confirm delivery; using the new token for an engine command
 through its connection does. Send `{"type":"ping"}` during inactivity.
+When the server detects an expired session during join, command handling, or replication, it
+sends a `rejected` message with code `session_expired` and closes that connection.
 
 Example player messages (replace the request and citizen IDs with your own):
 

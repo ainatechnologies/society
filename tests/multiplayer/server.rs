@@ -685,6 +685,95 @@ async fn online_move_and_work_shift_use_the_authenticated_command_path() {
 }
 
 #[tokio::test]
+async fn expired_sessions_are_rejected_and_closed_without_stopping_the_world() {
+    let data = tempfile::tempdir().unwrap();
+    let [a_guest, b_guest, c_guest, d_guest] =
+        std::array::from_fn(|_| guest(data.path(), DEFAULT_WORLD));
+    let server = Running::start(data.path(), vec![]).await;
+    let (mut a, mut b, mut c, mut d) = tokio::join!(
+        Client::join(server.addr, enroll(None, a_guest)),
+        Client::join(server.addr, enroll(None, b_guest)),
+        Client::join(server.addr, enroll(None, c_guest)),
+        Client::join(server.addr, enroll(None, d_guest)),
+    );
+    b.until(|client| client.nearby.len() == 4).await;
+    let db = database(data.path());
+    let expire = |citizen: CitizenId| {
+        assert_eq!(
+            db.execute(
+                "UPDATE players SET token_expires_at = 0 WHERE citizen_id = ?1",
+                [citizen.0],
+            )
+            .unwrap(),
+            1
+        );
+    };
+
+    let (a_id, a_token) = (a.citizen, a.token);
+    let first = Uuid::new_v4();
+    expire(a_id);
+    a.send(first, gift(a_id, b.citizen, 10)).await;
+    assert!(matches!(
+        a.result(first).await,
+        ServerMessage::Rejected { request_id: Some(id), code: ErrorCode::SessionExpired } if id == first
+    ));
+    assert_closed(&mut a.socket).await;
+    assert_eq!(audit_count(&db), 0);
+    b.until(|client| !client.nearby.contains_key(&a_id)).await;
+
+    let mut resume = connect(server.addr).await;
+    write(&mut resume, hello(None, Some(a_token))).await;
+    assert!(matches!(
+        read(&mut resume).await,
+        ServerMessage::Rejected {
+            request_id: None,
+            code: ErrorCode::SessionExpired
+        }
+    ));
+    assert_closed(&mut resume).await;
+
+    let d_id = d.citizen;
+    expire(d_id);
+    assert!(matches!(
+        d.act(Intent::Move { dx: 1, dy: 0 }).await,
+        ServerMessage::Rejected {
+            request_id: Some(_),
+            code: ErrorCode::SessionExpired
+        }
+    ));
+    assert_closed(&mut d.socket).await;
+    b.until(|client| !client.nearby.contains_key(&d_id)).await;
+
+    let c_id = c.citizen;
+    expire(c_id);
+    b.move_x(1).await;
+    let rejection = loop {
+        match c.receive().await {
+            ServerMessage::Delta { .. } => {}
+            reply => break reply,
+        }
+    };
+    assert!(matches!(
+        rejection,
+        ServerMessage::Rejected {
+            request_id: None,
+            code: ErrorCode::SessionExpired
+        }
+    ));
+    assert_closed(&mut c.socket).await;
+    b.until(|client| !client.nearby.contains_key(&c_id)).await;
+    b.move_x(-1).await;
+    server.stop().await;
+}
+
+async fn assert_closed(socket: &mut Socket) {
+    assert!(timeout(Duration::from_secs(5), socket.next())
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
 async fn transport_enforces_frame_size_and_rate() {
     let data = tempfile::tempdir().unwrap();
     let credential = guest(data.path(), DEFAULT_WORLD);
