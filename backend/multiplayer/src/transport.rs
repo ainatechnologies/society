@@ -38,12 +38,13 @@ pub(crate) async fn serve(stream: TcpStream, registry: &BTreeMap<String, Room>) 
         Ok(result) => result?,
         Err(_) => return Ok(()),
     };
-    let (version, world, resume_token) = match hello {
+    let (version, world, resume_token, guest) = match hello {
         Some(Ok(ClientMessage::Hello {
             version,
             world,
             resume_token,
-        })) => (version, world, resume_token),
+            guest,
+        })) => (version, world, resume_token, guest),
         Some(Ok(_)) => return reject(&mut write, None, ErrorCode::HandshakeRequired).await,
         Some(Err(code)) => return reject(&mut write, None, code).await,
         None => return Ok(()),
@@ -55,7 +56,7 @@ pub(crate) async fn serve(stream: TcpStream, registry: &BTreeMap<String, Room>) 
     let Some(room) = registry.get(&world) else {
         return reject(&mut write, None, ErrorCode::UnknownWorld).await;
     };
-    let mut session = match room.join(resume_token).await {
+    let mut session = match room.join(resume_token, guest).await {
         Ok(session) => session,
         Err(Rejection::Protocol(code)) => return reject(&mut write, None, code).await,
         Err(Rejection::Engine(_)) => {
