@@ -111,15 +111,26 @@ pub fn suggest_origin(
     {
         cues.push(NarrativeCue::TechnologyInterest);
     }
+    let goal_clauses: Vec<Vec<_>> = lowercase
+        .split(['.', '!', '?', ';', ',', '\n'])
+        .map(|clause| tokens(clause).collect())
+        .collect();
+    let wants = |goal: &[&str]| {
+        goal_clauses.iter().any(|words| {
+            words
+                .split(|word| matches!(*word, "but" | "however" | "yet"))
+                .any(|clause| affirmative_goal(clause, goal))
+        })
+    };
     let wants_business = ["start", "found", "establish"].iter().any(|verb| {
-        has(&["want", "to", verb, "a", "company"])
-            || has(&["want", "to", verb, "a", "technology", "company"])
-            || has(&["want", "to", verb, "a", "business"])
+        wants(&[verb, "a", "company"])
+            || wants(&[verb, "a", "technology", "company"])
+            || wants(&[verb, "a", "business"])
     });
     if wants_business && append_choice(&mut origin.ambitions, Ambition::StartBusiness, 3) {
         cues.push(NarrativeCue::StartBusiness);
     }
-    if has(&["want", "to", "move", "to", "the", "city"])
+    if wants(&["move", "to", "the", "city"])
         && append_choice(&mut origin.ambitions, Ambition::MoveToCity, 3)
     {
         cues.push(NarrativeCue::MoveToCity);
@@ -147,6 +158,22 @@ fn character_ages(sentence: &str) -> impl Iterator<Item = &str> {
         let subjectless = index == 0 && words[1..].starts_with(&["years", "old"]);
         (first_person || subjectless).then_some(word)
     })
+}
+
+fn affirmative_goal(clause: &[&str], goal: &[&str]) -> bool {
+    clause
+        .windows(goal.len() + 2)
+        .enumerate()
+        .any(|(index, window)| {
+            window.starts_with(&["want", "to"])
+                && &window[2..] == goal
+                && !clause[..index]
+                    .iter()
+                    .any(|word| matches!(*word, "no" | "not" | "never"))
+                && !clause[..index]
+                    .windows(2)
+                    .any(|window| matches!(window, ["don" | "doesn" | "didn" | "wouldn", "t"]))
+        })
 }
 
 fn append_choice<T: PartialEq>(choices: &mut Vec<T>, choice: T, max: usize) -> bool {

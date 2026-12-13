@@ -259,6 +259,36 @@ fn narrative_ages_only_describe_the_player_character() {
 }
 
 #[test]
+fn narrative_only_adds_affirmative_ambitions() {
+    let (draft, world) = fixture();
+    for description in [
+        "I don't want to move to the city.",
+        "I don’t want to establish a technology company.",
+        "I do not actually want to start a business.",
+        "I never want to found a company.",
+    ] {
+        let suggestion = suggest_origin(description, draft.clone(), &world).unwrap();
+        assert!(
+            suggestion.draft.origin.ambitions.is_empty(),
+            "{description}"
+        );
+        assert!(!suggestion
+            .recognized_cues
+            .contains(&NarrativeCue::StartBusiness));
+        assert!(!suggestion
+            .recognized_cues
+            .contains(&NarrativeCue::MoveToCity));
+    }
+    let suggestion = suggest_origin(
+        "I don't want to establish a company but I want to move to the city.",
+        draft,
+        &world,
+    )
+    .unwrap();
+    assert_eq!(suggestion.draft.origin.ambitions, [Ambition::MoveToCity]);
+}
+
+#[test]
 fn cli_exchanges_json_without_an_engine_or_renderer() {
     let run = |payload: &Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_society-character-creation"))
