@@ -653,6 +653,38 @@ async fn lost_welcome_allows_guest_and_resume_retries_across_restart() {
 }
 
 #[tokio::test]
+async fn online_move_and_work_shift_use_the_authenticated_command_path() {
+    let data = tempfile::tempdir().unwrap();
+    let credential = guest(data.path(), DEFAULT_WORLD);
+    let server = Running::start(data.path(), vec![]).await;
+    let mut client = Client::join(server.addr, enroll(None, credential)).await;
+    let citizen = client.citizen;
+    assert_ne!(client.you.as_ref().unwrap().citizen["location"], "Square");
+    assert!(matches!(
+        client
+            .act(Intent::Command {
+                command: json!({ "type": "Move", "citizen": citizen, "location": "Square" }),
+            })
+            .await,
+        ServerMessage::Accepted {
+            receipt: Receipt::Engine { .. },
+            ..
+        }
+    ));
+    client
+        .until(|client| client.you.as_ref().unwrap().citizen["location"] == "Square")
+        .await;
+    assert_eq!(client.nearby[&citizen], Position { x: 0, y: 0 });
+    assert!(matches!(
+        client.act(Intent::Command {
+            command: json!({ "type": "WorkShift", "citizen": citizen }),
+        }).await,
+        ServerMessage::CommandRejected { error, .. } if error.code == "not_employed"
+    ));
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn transport_enforces_frame_size_and_rate() {
     let data = tempfile::tempdir().unwrap();
     let credential = guest(data.path(), DEFAULT_WORLD);

@@ -39,7 +39,12 @@ Example player messages (replace the request and citizen IDs with your own):
 ```json
 {"type":"act","request_id":"11111111-1111-4111-8111-111111111111","intent":{"kind":"move","dx":1,"dy":0}}
 {"type":"act","request_id":"22222222-2222-4222-8222-222222222222","intent":{"kind":"command","command":{"type":"GiveMoney","from":0,"to":1,"amount":20}}}
+{"type":"act","request_id":"33333333-3333-4333-8333-333333333333","intent":{"kind":"command","command":{"type":"Move","citizen":0,"location":"Square"}}}
+{"type":"act","request_id":"44444444-4444-4444-8444-444444444444","intent":{"kind":"command","command":{"type":"WorkShift","citizen":0}}}
 ```
+
+The engine `Move` command changes the citizen's in-world location. It is distinct from the
+`move` transport intent, which changes the position used for nearby-player replication.
 
 `accepted`, `rejected` and `command_rejected` correlate with `request_id` when one was parsed.
 An accepted engine command can be retried with the same ID and command; changing the command
