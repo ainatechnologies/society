@@ -357,14 +357,21 @@ export function makeWorld(host:HTMLElement) {
     target.set(p.x,1.16,p.z);
     const len=(insideHome||insideCafe?3.4:5.15);
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.25+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
-    let f=1;
-    for(let j=1;j<=24;j++){
-      const t=j/24;eye.copy(target).lerp(desired,t);
-      if(blocked(eye.x,eye.z,0.12,eye.y)){f=Math.max(0.075,(j-2)/24);break;}
+    function cameraClearance(at:T.Vector3) {
+      for(let j=1;j<=24;j++){
+        const t=j/24;eye.copy(target).lerp(at,t);
+        const {x,y,z}=eye;
+        const onRoof=y>2.91 && y<3.35 && (
+          (homeRoof.visible && x>-11.86 && x<-3.89 && z>4.87 && z<11.66) ||
+          (cafeRoof.visible && x>2.84 && x<12.01 && z>-11.21 && z<-4.96));
+        if(onRoof||blocked(x,z,0.12,y)) return Math.max(0.075,(j-2)/24);
+      }
+      return 1;
     }
-    desired.lerp(target,1-f);
-    if(cameraReady && camera.position.distanceTo(desired)<2.2 && !blocked(camera.position.x,camera.position.z,0.17,camera.position.y)) camera.position.lerp(desired,1-Math.exp(-dt*12));
+    desired.lerp(target,1-cameraClearance(desired));
+    if(cameraReady && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
     else camera.position.copy(desired);
+    camera.position.lerp(target,1-cameraClearance(camera.position));
     cameraReady=true;camera.lookAt(target);
     return p;
   }
