@@ -132,7 +132,42 @@ pub fn hire(w: &mut World, c: CitizenId, b: BusinessId) {
     );
 }
 
+/// Pays a departing employee for hours worked since the last payroll.
+fn settle_final_wages(w: &mut World, c: CitizenId, b: BusinessId) {
+    let hours = w.citizens[c.idx()]
+        .employment
+        .as_ref()
+        .map_or(0, |e| e.hours_this_week);
+    if hours == 0 {
+        return;
+    }
+    let biz = &w.businesses[b.idx()];
+    let payer = if biz.kind.is_public() {
+        MUNICIPALITY
+    } else {
+        biz.account
+    };
+    let gross = (biz.hourly_wage * hours as Money).min(w.ledger.balance(payer));
+    if gross <= 0 {
+        return;
+    }
+    let tick = w.tick;
+    let tax = (gross as f64 * w.municipality.income_tax_rate).round() as Money;
+    let hh_acct = w.households[w.citizens[c.idx()].household.idx()].account;
+    if tax > 0 && payer != MUNICIPALITY {
+        w.ledger
+            .transfer(tick, payer, MUNICIPALITY, tax, TxReason::IncomeTax)
+            .expect("within balance");
+    }
+    w.ledger
+        .transfer(tick, payer, hh_acct, gross - tax, TxReason::Wage)
+        .expect("within balance");
+    w.citizens[c.idx()].stats.wages_earned += gross - tax;
+    w.businesses[b.idx()].stats.expenses_month += gross;
+}
+
 fn detach(w: &mut World, c: CitizenId, b: BusinessId) {
+    settle_final_wages(w, c, b);
     w.businesses[b.idx()].employees.retain(|&e| e != c);
     let cit = &mut w.citizens[c.idx()];
     cit.employment = None;
