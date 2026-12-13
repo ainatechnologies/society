@@ -23,7 +23,7 @@ Pass `--output` to keep legacy procedural look-dev outputs separate so they do n
 
 ```sh
 blender -b --python-exit-code 1 -P tools/blender/street.py -- --shot all --samples 80 --width 1600 --output /tmp/nahrabad-legacy
-blender -b /tmp/nahrabad-legacy/nahrabad_street.blend --python-exit-code 1 -P tools/blender/export_street.py
+blender -b /tmp/nahrabad-legacy/nahrabad_street.blend --python-exit-code 1 -P tools/blender/export_street.py -- --output /tmp/nahrabad-legacy
 ```
 
 The build writes the editable day-lit `.blend` and wide, café and night PNGs to `assets/blender/`. Use `--shot wide`, `--shot cafe`, or `--shot night` for one angle, and `--output /absolute/path` to keep a variant separate. Both day cameras are in the saved source; the night render uses the wide camera with its own lighting settings in the build script. Cycles uses CPU rendering, denoising and AgX.
