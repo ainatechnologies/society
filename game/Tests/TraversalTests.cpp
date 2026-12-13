@@ -1,0 +1,34 @@
+#include "SocietyTraversal.h"
+
+#include <iostream>
+
+using namespace SocietyTraversal;
+
+int main()
+{
+    static_assert(WalkSpeed < JogSpeed && JogSpeed < RunSpeed);
+    static_assert(GaitSpeed(false, false) == JogSpeed);
+    static_assert(GaitSpeed(true, false) == WalkSpeed);
+    static_assert(GaitSpeed(false, true) == RunSpeed);
+    static_assert(GaitSpeed(true, true) == RunSpeed);
+
+    constexpr FCameraTargets Idle = CameraTargets(0.0f);
+    constexpr FCameraTargets Half = CameraTargets(RunSpeed / 2.0f);
+    constexpr FCameraTargets Jog = CameraTargets(JogSpeed);
+    constexpr FCameraTargets Run = CameraTargets(RunSpeed);
+    static_assert(Idle.ArmLength == 350.0f && Idle.FieldOfView == 82.0f);
+    static_assert(Half.ArmLength == 387.5f && Half.FieldOfView == 86.0f);
+    static_assert(Jog.ArmLength > Half.ArmLength && Jog.ArmLength < Run.ArmLength);
+    static_assert(Jog.FieldOfView > Half.FieldOfView && Jog.FieldOfView < Run.FieldOfView);
+    static_assert(Run.ArmLength == 425.0f && Run.FieldOfView == 90.0f);
+    static_assert(CameraTargets(-1.0f).ArmLength == Idle.ArmLength);
+    static_assert(CameraTargets(RunSpeed * 2.0f).FieldOfView == Run.FieldOfView);
+
+    static_assert(!CanRecenter(LookGraceSeconds - 0.01f, true, 0.0f, 0.0f));
+    static_assert(CanRecenter(LookGraceSeconds, true, 0.0f, 0.0f));
+    static_assert(CanRecenter(LookGraceSeconds, true, 1.0f, 0.0f));
+    static_assert(!CanRecenter(LookGraceSeconds, false, 1.0f, 0.0f));
+    static_assert(!CanRecenter(LookGraceSeconds, true, -1.0f, 0.0f));
+    static_assert(!CanRecenter(LookGraceSeconds, true, 1.0f, 0.8f));
+    std::cout << "Traversal checks passed (gait, camera targets, recenter gating).\n";
+}

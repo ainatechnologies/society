@@ -1,0 +1,35 @@
+#pragma once
+
+#include <algorithm>
+
+namespace SocietyTraversal
+{
+    inline constexpr float WalkSpeed = 180.0f;
+    inline constexpr float JogSpeed = 430.0f;
+    inline constexpr float RunSpeed = 650.0f;
+    inline constexpr float LookGraceSeconds = 1.35f;
+
+    constexpr float GaitSpeed(bool bWalk, bool bSprint)
+    {
+        return bSprint ? RunSpeed : (bWalk ? WalkSpeed : JogSpeed);
+    }
+
+    struct FCameraTargets
+    {
+        float ArmLength;
+        float FieldOfView;
+    };
+
+    constexpr FCameraTargets CameraTargets(float GroundSpeed)
+    {
+        const float Alpha = std::clamp(GroundSpeed / RunSpeed, 0.0f, 1.0f);
+        const float Eased = Alpha * Alpha * (3.0f - 2.0f * Alpha);
+        return {350.0f + 75.0f * Eased, 82.0f + 8.0f * Eased};
+    }
+
+    constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)
+    {
+        return TimeSinceLook >= LookGraceSeconds && bGrounded && (Forward > 0.45f ||
+            (Forward > -0.1f && Forward < 0.1f)) && Right > -0.2f && Right < 0.2f;
+    }
+}
