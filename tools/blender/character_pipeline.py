@@ -95,6 +95,13 @@ def verify(out, formats):
         assert {"Blink_L", "Blink_R", "Smile", "Nose_Projection", "Chin_Width"} <= set(keys.keys())
         assert all(any((a.co - b.co).length > .001 for a, b in zip(key.data, keys[0].data))
                    for key in list(keys)[1:]), "A facial morph did not survive export"
+        for side in ("L", "R"):
+            brow, = [obj for obj in meshes if obj.name.startswith(f"Brows_{side}") and obj.data.shape_keys]
+            brow_keys = brow.data.shape_keys.key_blocks
+            raise_key = brow_keys[f"Brow_Inner_Up_{side}"]
+            assert any((a.co - b.co).length > .001 for a, b in zip(raise_key.data, brow_keys[0].data)), (
+                f"{side} brow raise did not survive export"
+            )
         assert body.data.color_attributes, "Complexion attribute missing"
         assert any(image.size[0] == 1024 and image.packed_file for image in bpy.data.images), "Iris not embedded"
         assert any("Idle_Loop" in action.name for action in bpy.data.actions), "Idle animation missing"
@@ -108,7 +115,7 @@ def verify(out, formats):
                    for p in obj.bound_box)
         assert abs(height * 100 - metadata["scale_cm"]) < 1.0 and abs(foot) < .003, (height, foot)
         print(f"Verified {fmt.upper()}: {len(meshes)} skinned meshes, {len(rig.data.bones)} bones, "
-              f"{triangles} triangles, {len(keys) - 1} facial morphs, idle and embedded iris")
+              f"{triangles} triangles, {len(keys) - 1} facial morphs, linked brow geometry, idle and embedded iris")
 
 
 def main():

@@ -13,6 +13,7 @@ from zipfile import ZipFile
 import bpy
 from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 from mathutils.kdtree import KDTree
 
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "characters"
@@ -553,6 +554,32 @@ def shoes(rig, dest):
                      dest, rig, foot_weights)
 
 
+def brow_morphs(body, brows):
+    data = body.data
+    data.calc_loop_triangles()
+    verts = [v.co for v in data.vertices]
+    triangles = [tuple(tri.vertices) for tri in data.loop_triangles]
+    surface = BVHTree.FromPolygons(verts, triangles, all_triangles=True)
+    for side, brow in brows.items():
+        name = f"Brow_Inner_Up_{side}"
+        source = data.shape_keys.key_blocks[name]
+        brow.shape_key_add(name="Basis")
+        key = brow.shape_key_add(name=name)
+        for vertex in key.data:
+            point, _, triangle, _ = surface.find_nearest(vertex.co)
+            indices = triangles[triangle]
+            moved = barycentric_transform(point, *(verts[i] for i in indices),
+                                          *(source.data[i].co for i in indices))
+            vertex.co += moved - point
+        driver = key.driver_add("value").driver
+        driver.type = "AVERAGE"
+        variable = driver.variables.new()
+        variable.type = "SINGLE_PROP"
+        variable.targets[0].id_type = "KEY"
+        variable.targets[0].id = data.shape_keys
+        variable.targets[0].data_path = source.path_from_id("value")
+
+
 def hair_and_brows(bvh, eyes, rig, dest, crop):
     rng = random.Random(37)
     shades = [material(f"Hair · pigment {i:02}", (v, v * .71, v * .53), .55)
@@ -597,6 +624,7 @@ def hair_and_brows(bvh, eyes, rig, dest, crop):
         lines.append(row)
         radii.append(rng.uniform(.004, .012))
     detail_tubes("Hair_SweptCrop_Groom", lines, radii, shades, dest, rig, head_weights, seed=14)
+    brows = {}
     for sign, side in ((1, "L"), (-1, "R")):
         lines, radii = [], []
         for i in range(208):
@@ -614,7 +642,8 @@ def hair_and_brows(bvh, eyes, rig, dest, crop):
                     row.append(p + Vector((0, 0, .009 + .009 * math.sin(t * math.pi))))
             lines.append(row)
             radii.append(rng.uniform(.0023, .0045))
-        detail_tubes(f"Brows_{side}", lines, radii, shades[:3], dest, rig, head_weights, seed=50)
+        brows[side] = detail_tubes(f"Brows_{side}", lines, radii, shades[:3], dest, rig, head_weights, seed=50)
+    return brows
 
 
 def studio(scene, dest):
@@ -768,7 +797,8 @@ def main():
             ob, _ = obj_part(name, points, uv, groups[group], mat, anatomy)
             bound(ob, rig, joint)
             subd(ob)
-        hair_and_brows(bvh, eyes, rig, grooming, options.hair)
+        brows = hair_and_brows(bvh, eyes, rig, grooming, options.hair)
+        brow_morphs(body, brows)
         transfer = skin_transfer(points, fitting_map, weights)
         garment(rig, bvh, transfer, wardrobe, [Vector(v) for v in ((1.41, 5.23, .14),
                 (3.37, 3.43, .14), (4.63, 2.28, 1.79))], options.palette)
