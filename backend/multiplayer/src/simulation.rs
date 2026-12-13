@@ -5,9 +5,13 @@ use std::{
 };
 
 use serde_json::{json, Value};
-use society_identity::SessionToken;
 use society_persistence::engine::{ExecutedCommand, PersistentWorld};
-use society_sim::{commands::CommandError as SimError, persistence, SimConfig};
+use society_sim::{
+    commands::CommandError as SimError,
+    persistence,
+    views::{CitizenView, HouseholdView},
+    SimConfig,
+};
 
 use crate::{
     engine::{EngineView, Outcome},
@@ -35,8 +39,7 @@ pub(crate) fn open(dir: &Path, name: &str) -> Result<PersistentWorld, BoxError> 
     Ok(world)
 }
 
-pub(crate) fn view(world: &PersistentWorld, token: &SessionToken) -> Result<EngineView, BoxError> {
-    let (private, household) = world.session_snapshot(token)?;
+pub(crate) fn view(private: CitizenView, household: HouseholdView) -> Result<EngineView, BoxError> {
     let events = private
         .known_events
         .as_deref()

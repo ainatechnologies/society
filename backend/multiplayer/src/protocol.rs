@@ -72,6 +72,7 @@ pub enum ErrorCode {
     AlreadyJoined,
     UnknownWorld,
     InvalidSession,
+    SessionExpired,
     WorldFull,
     WorldUnavailable,
     ServerBusy,

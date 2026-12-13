@@ -35,11 +35,13 @@ pub(crate) struct Room(mpsc::Sender<Request>);
 
 pub(crate) type WorkerHandle = JoinHandle<io::Result<()>>;
 
+type SessionView = Result<View, ErrorCode>;
+
 pub(crate) struct Session {
     pub(crate) citizen: CitizenId,
     pub(crate) token: Uuid,
     lease: Uuid,
-    pub(crate) view: watch::Receiver<View>,
+    pub(crate) view: watch::Receiver<SessionView>,
 }
 
 #[derive(Clone)]
@@ -87,7 +89,7 @@ enum Request {
 struct ActiveSession {
     token: SessionToken,
     lease: Uuid,
-    view: watch::Sender<View>,
+    view: watch::Sender<SessionView>,
 }
 
 struct Worker {
@@ -226,17 +228,29 @@ impl Worker {
                 self.dirty = true;
             }
             if self.dirty {
+                let mut expired = Vec::new();
                 for (&citizen, session) in &self.sessions {
                     let next = self.view(citizen, &session.token)?;
+                    let Ok(next) = next else {
+                        let _ = session.view.send_replace(next);
+                        expired.push(citizen);
+                        continue;
+                    };
                     session.view.send_if_modified(|current| {
-                        if current.nearby == next.nearby && current.you == next.you {
+                        if current.as_ref().is_ok_and(|current| {
+                            current.nearby == next.nearby && current.you == next.you
+                        }) {
                             return false;
                         }
-                        *current = next;
+                        *current = Ok(next);
                         true
                     });
                 }
-                self.dirty = false;
+                self.dirty = !expired.is_empty();
+                for citizen in expired {
+                    let session = self.sessions.remove(&citizen).unwrap();
+                    self.world.disconnect(&session.token, now()?)?;
+                }
             }
             deadline += NETWORK_STEP;
             let now = Instant::now();
@@ -278,6 +292,9 @@ impl Worker {
             Err(LifecycleError::Store(StoreError::InvalidSession)) => {
                 return Ok(Err(ErrorCode::InvalidSession.into()));
             }
+            Err(LifecycleError::Store(StoreError::SessionExpired)) => {
+                return Ok(Err(ErrorCode::SessionExpired.into()));
+            }
             Err(LifecycleError::Store(StoreError::AlreadyOnline)) => {
                 return Ok(Err(ErrorCode::AlreadyJoined.into()));
             }
@@ -293,7 +310,14 @@ impl Worker {
             .or_insert(Position { x: 0, y: 0 });
         let token = session.token.expose().parse()?;
         let lease = Uuid::new_v4();
-        let (send, view) = watch::channel(self.view(citizen, &session.token)?);
+        let snapshot = self.view(citizen, &session.token)?;
+        if let Err(code) = snapshot {
+            self.sessions.remove(&citizen);
+            self.world.disconnect(&session.token, now()?)?;
+            self.dirty = true;
+            return Ok(Err(code.into()));
+        }
+        let (send, view) = watch::channel(snapshot);
         self.sessions.insert(
             citizen,
             ActiveSession {
@@ -328,6 +352,13 @@ impl Worker {
         };
         let receipt = match intent {
             Intent::Move { dx, dy } => {
+                match self.world.session_snapshot(&session.token) {
+                    Ok(_) => {}
+                    Err(LifecycleError::Store(StoreError::SessionExpired)) => {
+                        return Ok(Err(ErrorCode::SessionExpired.into()));
+                    }
+                    Err(err) => return Err(err.into()),
+                }
                 if dx.unsigned_abs().saturating_add(dy.unsigned_abs()) != 1 {
                     return Ok(Err(ErrorCode::InvalidMovement.into()));
                 }
@@ -368,6 +399,9 @@ impl Worker {
                     Err(LifecycleError::Store(StoreError::InvalidSession)) => {
                         return Ok(Err(ErrorCode::InvalidSession.into()));
                     }
+                    Err(LifecycleError::Store(StoreError::SessionExpired)) => {
+                        return Ok(Err(ErrorCode::SessionExpired.into()));
+                    }
                     Err(err) => return Err(err.into()),
                 };
                 Receipt::Engine {
@@ -379,7 +413,14 @@ impl Worker {
         Ok(Ok(receipt))
     }
 
-    fn view(&self, citizen: CitizenId, token: &SessionToken) -> Result<View, BoxError> {
+    fn view(&self, citizen: CitizenId, token: &SessionToken) -> Result<SessionView, BoxError> {
+        let (private, household) = match self.world.session_snapshot(token) {
+            Ok(snapshot) => snapshot,
+            Err(LifecycleError::Store(StoreError::SessionExpired)) => {
+                return Ok(Err(ErrorCode::SessionExpired));
+            }
+            Err(err) => return Err(err.into()),
+        };
         let center = self.positions[&citizen];
         let nearby = self
             .sessions
@@ -399,11 +440,11 @@ impl Worker {
                 ))
             })
             .collect();
-        Ok(View {
+        Ok(Ok(View {
             tick: self.step,
             nearby,
-            you: simulation::view(&self.world, token)?,
-        })
+            you: simulation::view(private, household)?,
+        }))
     }
 }
 
