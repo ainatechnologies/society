@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HouseholdView",
+  "type": "object",
+  "required": [
+    "address",
+    "cash",
+    "comfort",
+    "family_name",
+    "food",
+    "id",
+    "members",
+    "monthly_rent",
+    "rent_arrears_months"
+  ],
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "cash": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "comfort": {
+      "type": "number",
+      "format": "double"
+    },
+    "family_name": {
+      "type": "string"
+    },
+    "food": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
+      }
+    },
+    "monthly_rent": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "rent_arrears_months": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  }
+}

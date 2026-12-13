@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Issuer",
+  "oneOf": [
+    {
+      "description": "A connected player; may act only as citizens bound to this player id.",
+      "type": "object",
+      "required": [
+        "Player"
+      ],
+      "properties": {
+        "Player": {
+          "type": "object",
+          "required": [
+            "player_id"
+          ],
+          "properties": {
+            "player_id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "AI orchestration; may act only for AI-controlled citizens.",
+      "type": "string",
+      "enum": [
+        "Ai"
+      ]
+    },
+    {
+      "description": "Admin tools and tests.",
+      "type": "string",
+      "enum": [
+        "System"
+      ]
+    }
+  ]
+}

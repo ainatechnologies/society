@@ -1,0 +1,9 @@
+[package]
+name = "society-identity"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+
+[dependencies]
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }

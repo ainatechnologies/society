@@ -1,0 +1,138 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BusinessView",
+  "type": "object",
+  "required": [
+    "cash",
+    "employees",
+    "founded",
+    "hourly_wage",
+    "id",
+    "inventory",
+    "kind",
+    "lifetime_revenue",
+    "name",
+    "openings",
+    "operating",
+    "price"
+  ],
+  "properties": {
+    "cash": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "employees": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
+      }
+    },
+    "founded": {
+      "type": "string"
+    },
+    "hourly_wage": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "id": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "inventory": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "kind": {
+      "$ref": "#/definitions/BusinessKind"
+    },
+    "lifetime_revenue": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "name": {
+      "type": "string"
+    },
+    "openings": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "operating": {
+      "type": "boolean"
+    },
+    "owner": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "maxItems": 2,
+      "minItems": 2
+    },
+    "price": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "BusinessKind": {
+      "oneOf": [
+        {
+          "description": "Produces food sold wholesale to retailers or exported.",
+          "type": "string",
+          "enum": [
+            "Farm"
+          ]
+        },
+        {
+          "description": "Kiryana store: buys food wholesale, sells to households.",
+          "type": "string",
+          "enum": [
+            "Grocer"
+          ]
+        },
+        {
+          "description": "Chai khana / cafe: sells meals; a social venue.",
+          "type": "string",
+          "enum": [
+            "Cafe"
+          ]
+        },
+        {
+          "description": "Produces household goods from imported raw materials.",
+          "type": "string",
+          "enum": [
+            "Workshop"
+          ]
+        },
+        {
+          "description": "Municipal office (public employer).",
+          "type": "string",
+          "enum": [
+            "MunicipalOffice"
+          ]
+        },
+        {
+          "description": "Public school (public employer; children study here).",
+          "type": "string",
+          "enum": [
+            "School"
+          ]
+        }
+      ]
+    }
+  }
+}
