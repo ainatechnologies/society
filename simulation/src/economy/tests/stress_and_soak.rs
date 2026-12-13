@@ -104,6 +104,30 @@ fn business_failure_releases_staff_and_premises_but_preserves_liabilities() {
 }
 
 #[test]
+fn closed_bank_does_not_accept_deposits_outside_resolution() {
+    let mut world = EconomyWorld::seed_nahrabad(4);
+    shock(&mut world, 0, 0);
+    world.run_ticks(4 * HOURS_PER_MONTH);
+    assert!(!world.business_view(BusinessId(6)).unwrap().open);
+    assert!(world.resolution().is_none());
+    let citizen = world
+        .add_resident(Issuer::System, Controller::Ai, 10_000)
+        .unwrap();
+    let before = world.state_hash();
+    assert_eq!(
+        world.apply_command(
+            Issuer::Ai,
+            EconomyCommand::DepositSavings {
+                citizen,
+                amount: 100
+            }
+        ),
+        Err(CommandError::BusinessClosed)
+    );
+    assert_eq!(world.state_hash(), before);
+}
+
+#[test]
 fn resource_shortages_raise_food_prices_and_cause_hunger() {
     let mut world = EconomyWorld::seed_nahrabad(5);
     shock(&mut world, 10_000, 0);

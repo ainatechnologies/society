@@ -776,6 +776,14 @@ impl EconomyWorld {
         if self.bank.resolution.is_some() {
             return Err(CommandError::BankInResolution);
         }
+        if deposit
+            && !self
+                .businesses
+                .iter()
+                .any(|business| business.account == BANK && business.open)
+        {
+            return Err(CommandError::BusinessClosed);
+        }
         let household = self.citizen(citizen)?.household;
         let account = self.households[household.0 as usize].account;
         let savings = self.bank.savings(household);
