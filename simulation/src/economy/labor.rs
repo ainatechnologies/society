@@ -5,7 +5,8 @@ use crate::citizens::{Education, Employment, Role};
 use crate::economy::business::{Business, BusinessKind, BusinessStats, BusinessStatus};
 use crate::economy::housing::{Occupant, PropertyKind};
 use crate::economy::ledger::{AccountOwner, TxReason, MUNICIPALITY};
-use crate::ids::{BusinessId, CitizenId};
+use crate::economy::market::food_capacity_gap;
+use crate::ids::{AccountId, BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
 use crate::world::social::Tie;
 use crate::world::World;
@@ -143,36 +144,45 @@ pub fn hire(w: &mut World, c: CitizenId, b: BusinessId) {
     );
 }
 
-/// Pays a departing employee for hours worked since the last payroll.
-fn settle_final_wages(w: &mut World, c: CitizenId, b: BusinessId) {
+fn final_wages_due(w: &World, c: CitizenId, b: BusinessId) -> Money {
     let hours = w.citizens[c.idx()]
         .employment
         .as_ref()
         .map_or(0, |e| e.hours_this_week);
-    if hours == 0 {
-        return;
-    }
+    w.businesses[b.idx()]
+        .hourly_wage
+        .saturating_mul(Money::from(hours))
+}
+
+fn payroll_account(w: &World, b: BusinessId) -> AccountId {
     let biz = &w.businesses[b.idx()];
-    let payer = if biz.kind.is_public() {
+    if biz.kind.is_public() {
         MUNICIPALITY
     } else {
         biz.account
-    };
-    let gross = (biz.hourly_wage * hours as Money).min(w.ledger.balance(payer));
+    }
+}
+
+fn pay_final_wages(w: &mut World, c: CitizenId, b: BusinessId, payer: AccountId, gross: Money) {
     if gross <= 0 {
         return;
     }
     let tick = w.tick;
-    let tax = (gross as f64 * w.municipality.income_tax_rate).round() as Money;
+    let tax_bps = (w.municipality.income_tax_rate * 10_000.0)
+        .round()
+        .clamp(0.0, 10_000.0) as i128;
+    let tax = ((i128::from(gross) * tax_bps + 5_000) / 10_000) as Money;
     let hh_acct = w.households[w.citizens[c.idx()].household.idx()].account;
     if tax > 0 && payer != MUNICIPALITY {
         w.ledger
             .transfer(tick, payer, MUNICIPALITY, tax, TxReason::IncomeTax)
             .expect("within balance");
     }
-    w.ledger
-        .transfer(tick, payer, hh_acct, gross - tax, TxReason::Wage)
-        .expect("within balance");
+    if gross > tax {
+        w.ledger
+            .transfer(tick, payer, hh_acct, gross - tax, TxReason::Wage)
+            .expect("within balance");
+    }
     w.citizens[c.idx()].stats.wages_earned += gross - tax;
     w.businesses[b.idx()].stats.expenses_month += gross;
     if payer == MUNICIPALITY {
@@ -181,7 +191,6 @@ fn settle_final_wages(w: &mut World, c: CitizenId, b: BusinessId) {
 }
 
 fn detach(w: &mut World, c: CitizenId, b: BusinessId) {
-    settle_final_wages(w, c, b);
     w.businesses[b.idx()].employees.retain(|&e| e != c);
     let cit = &mut w.citizens[c.idx()];
     cit.employment = None;
@@ -192,6 +201,7 @@ fn detach(w: &mut World, c: CitizenId, b: BusinessId) {
 }
 
 pub fn quit(w: &mut World, c: CitizenId, b: BusinessId, record: bool) {
+    settle_departure(w, c, b);
     detach(w, c, b);
     if record {
         w.record_event(
@@ -206,6 +216,17 @@ pub fn quit(w: &mut World, c: CitizenId, b: BusinessId, record: bool) {
 }
 
 pub fn lay_off(w: &mut World, c: CitizenId, b: BusinessId) {
+    settle_departure(w, c, b);
+    lay_off_paid(w, c, b);
+}
+
+fn settle_departure(w: &mut World, c: CitizenId, b: BusinessId) {
+    let payer = payroll_account(w, b);
+    let gross = final_wages_due(w, c, b).min(w.ledger.balance(payer));
+    pay_final_wages(w, c, b, payer, gross);
+}
+
+fn lay_off_paid(w: &mut World, c: CitizenId, b: BusinessId) {
     let owner = w.businesses[b.idx()].owner;
     detach(w, c, b);
     let tick = w.tick;
@@ -323,17 +344,12 @@ fn desired_public_staff(w: &World, kind: BusinessKind) -> u32 {
         }
         BusinessKind::MunicipalOffice => {
             let base = pop.div_ceil(70).max(1);
-            let monthly = w.municipality.last_month_spend.max(1);
-            let reserve_months = w.ledger.balance(MUNICIPALITY) as f64 / monthly as f64;
-            if reserve_months > 6.0 {
-                // Spend surplus on public works: one more post per year of funding above 6 months' reserve.
-                let wage = BusinessKind::MunicipalOffice.base_wage() * 48 * 52;
-                let surplus = w.ledger.balance(MUNICIPALITY) - monthly * 6;
-                base + (surplus / wage.max(1)).max(0) as u32
-            } else if reserve_months < 2.0 {
+            let monthly = w.municipality.last_month_spend;
+            if monthly > 0 && i128::from(w.ledger.balance(MUNICIPALITY)) < i128::from(monthly) * 2 {
                 base / 2
             } else {
-                base
+                let monthly_wage = BusinessKind::MunicipalOffice.base_wage() * 48 * 30 / 7;
+                base.saturating_add(crate::institutions::public_works_posts(w, monthly_wage))
             }
         }
         _ => 0,
@@ -349,6 +365,22 @@ pub fn weekly_staffing(w: &mut World) {
         let b = BusinessId(bi as u32);
         let kind = w.businesses[bi].kind;
         let staff = w.businesses[bi].employees.len() as u32;
+        let owner_is_player = w.businesses[bi]
+            .owner
+            .is_some_and(|o| !w.citizens[o.idx()].is_ai());
+        let s = &w.businesses[bi].stats;
+        let cash = w.ledger.balance(w.businesses[bi].account);
+        if !kind.is_public()
+            && !owner_is_player
+            && staff > 0
+            && (s.revenue_week < s.payroll_last_week
+                || s.consecutive_missed_payrolls > 0
+                || (s.consecutive_loss_months > 0 && cash < s.payroll_last_week.saturating_mul(5)))
+        {
+            let wage = w.businesses[bi].hourly_wage;
+            w.businesses[bi].hourly_wage =
+                (wage * 94 / 100).max(kind.base_wage() * 55 / 100).min(wage);
+        }
         let wage = w.businesses[bi].hourly_wage;
         let weekly_cost_one = wage * 48;
         let target: u32 = if kind.is_public() {
@@ -358,7 +390,8 @@ pub fn weekly_staffing(w: &mut World) {
             let cash = w.ledger.balance(w.businesses[bi].account);
             let payroll = (staff as Money * weekly_cost_one).max(1);
             let weeks_of_cash = cash as f64 / payroll as f64;
-            let losing = s.revenue_week < s.payroll_last_week;
+            let projected_payroll = s.payroll_last_week.min(i64::from(staff) * weekly_cost_one);
+            let losing = s.revenue_week < projected_payroll;
             let mut t = staff;
             let wants_more = match kind {
                 BusinessKind::Grocer | BusinessKind::Cafe => s.turned_away_week > 5,
@@ -368,7 +401,7 @@ pub fn weekly_staffing(w: &mut World) {
             };
             let overstocked =
                 matches!(kind, BusinessKind::Workshop) && w.businesses[bi].inventory > 300;
-            if wants_more && !losing && cash > weekly_cost_one * 6 {
+            if wants_more && !losing && cash > weekly_cost_one * (i64::from(staff) + 2) * 3 {
                 t += 1;
             } else if staff > 0 && ((losing && weeks_of_cash < 3.0) || overstocked) {
                 t -= 1;
@@ -379,16 +412,17 @@ pub fn weekly_staffing(w: &mut World) {
         if target > staff {
             w.businesses[bi].openings = target - staff;
             w.businesses[bi].stats.weeks_with_openings += 1;
-            if w.businesses[bi].stats.weeks_with_openings >= 3 {
-                w.businesses[bi].hourly_wage = (wage as f64 * 1.04).round() as Money;
+            if !kind.is_public()
+                && !owner_is_player
+                && w.businesses[bi].stats.weeks_with_openings >= 3
+            {
+                w.businesses[bi].hourly_wage =
+                    (wage * 104 / 100).min(kind.base_wage() * 13 / 10).max(wage);
                 w.businesses[bi].stats.weeks_with_openings = 0;
             }
         } else {
             w.businesses[bi].openings = 0;
             w.businesses[bi].stats.weeks_with_openings = 0;
-            let owner_is_player = w.businesses[bi]
-                .owner
-                .is_some_and(|o| !w.citizens[o.idx()].is_ai());
             // Player owners lay off through the LayOff command.
             let surplus = if owner_is_player { staff } else { target };
             for _ in surplus..staff {
@@ -509,6 +543,37 @@ fn market_gap(w: &World, kind: BusinessKind) -> f64 {
 pub fn entrepreneurship(w: &mut World) {
     let t = w.tick;
     let capital = w.config.economy.startup_capital;
+    let max_new = w.config.economy.max_new_businesses_per_month;
+    if w.founded_this_month < max_new {
+        let kind = [BusinessKind::Grocer, BusinessKind::Farm]
+            .into_iter()
+            .max_by_key(|&kind| food_capacity_gap(w, kind));
+        if let Some(kind) = kind.filter(|&kind| food_capacity_gap(w, kind) > 0) {
+            let required = capital - food_startup_grant(w, kind);
+            let candidate = w
+                .citizens
+                .iter()
+                .filter(|c| {
+                    c.is_ai()
+                        && c.is_working_age(t)
+                        && c.employment.is_none()
+                        && w.household_cash(c.household) >= required
+                })
+                .max_by(|a, b| {
+                    a.skills
+                        .get(kind.key_skill())
+                        .total_cmp(&b.skills.get(kind.key_skill()))
+                        .then(b.id.cmp(&a.id))
+                })
+                .map(|c| c.id);
+            if let Some(owner) = candidate {
+                let name = crate::names::business_name(w, owner, kind);
+                if found_business(w, owner, kind, name).is_ok() {
+                    w.founded_this_month += 1;
+                }
+            }
+        }
+    }
     let mut gaps: Vec<(f64, BusinessKind)> = BusinessKind::PRIVATE
         .iter()
         .map(|&k| (market_gap(w, k), k))
@@ -535,7 +600,6 @@ pub fn entrepreneurship(w: &mut World) {
         })
         .collect();
     candidates.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    let max_new = w.config.economy.max_new_businesses_per_month;
     for (drive, c) in candidates.into_iter().take(3) {
         if w.founded_this_month >= max_new {
             break;
@@ -548,6 +612,13 @@ pub fn entrepreneurship(w: &mut World) {
             w.founded_this_month += 1;
         }
     }
+}
+
+fn food_startup_grant(w: &World, kind: BusinessKind) -> Money {
+    if food_capacity_gap(w, kind) == 0 {
+        return 0;
+    }
+    (w.config.economy.startup_capital / 2).min(crate::institutions::discretionary_cash(w) / 12)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -586,8 +657,10 @@ pub fn found_business(
         .map(|p| p.id)
         .ok_or(FoundError::NoPremises)?;
     let capital = w.config.economy.startup_capital;
+    let grant = food_startup_grant(w, kind);
+    let private_capital = capital - grant;
     let hh_acct = w.households[w.citizens[owner.idx()].household.idx()].account;
-    if w.ledger.balance(hh_acct) < capital {
+    if w.ledger.balance(hh_acct) < private_capital {
         return Err(FoundError::InsufficientCapital);
     }
     if let Some(prev) = w.citizens[owner.idx()].employer() {
@@ -596,8 +669,26 @@ pub fn found_business(
     let id = BusinessId(w.businesses.len() as u32);
     let account = w.ledger.open(AccountOwner::Business(id));
     w.ledger
-        .transfer(w.tick, hh_acct, account, capital, TxReason::StartupCapital)
+        .transfer(
+            w.tick,
+            hh_acct,
+            account,
+            private_capital,
+            TxReason::StartupCapital,
+        )
         .expect("balance checked");
+    if grant > 0 {
+        w.ledger
+            .transfer(
+                w.tick,
+                MUNICIPALITY,
+                account,
+                grant,
+                TxReason::StartupCapital,
+            )
+            .expect("budgeted food startup grant");
+        w.municipality.spend_this_month += grant;
+    }
     w.properties[premises.idx()].occupant = Occupant::Business(id);
     let price = default_price(w, kind);
     w.businesses.push(Business {
@@ -655,8 +746,27 @@ pub fn close_business(w: &mut World, b: BusinessId, reason: &str) {
     if !w.businesses[b.idx()].is_operating() {
         return;
     }
-    for c in w.businesses[b.idx()].employees.clone() {
-        lay_off(w, c, b);
+    let payer = payroll_account(w, b);
+    let mut staff: Vec<_> = w.businesses[b.idx()]
+        .employees
+        .iter()
+        .map(|&c| (c, i128::from(final_wages_due(w, c, b))))
+        .collect();
+    staff.sort_unstable_by_key(|&(c, _)| c);
+    let total: i128 = staff.iter().map(|&(_, due)| due).sum();
+    let budget = i128::from(w.ledger.balance(payer)).min(total);
+    let mut due_so_far = 0;
+    let mut paid_so_far = 0;
+    for (c, due) in staff {
+        due_so_far += due;
+        let share = if total == 0 {
+            0
+        } else {
+            due_so_far * budget / total - paid_so_far
+        };
+        paid_so_far += share;
+        pay_final_wages(w, c, b, payer, share as Money);
+        lay_off_paid(w, c, b);
     }
     let owner = w.businesses[b.idx()].owner;
     let acct = w.businesses[b.idx()].account;

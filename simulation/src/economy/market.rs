@@ -305,6 +305,7 @@ fn export(w: &mut World, b: BusinessId, keep: u32, base_price: Money) -> u32 {
 }
 
 pub fn end_of_day(w: &mut World) {
+    let food_strained = food_supply_strained(w);
     for bi in 0..w.businesses.len() {
         if !w.businesses[bi].is_operating() {
             continue;
@@ -321,6 +322,9 @@ pub fn end_of_day(w: &mut World) {
             }
             _ => {}
         }
+    }
+    if food_strained {
+        emergency_food(w);
     }
     // Exports happen after domestic restocking so local demand is served first.
     for bi in 0..w.businesses.len() {
@@ -348,17 +352,85 @@ pub fn end_of_day(w: &mut World) {
     }
 }
 
+pub(super) fn food_capacity_gap(w: &World, kind: BusinessKind) -> u32 {
+    let people = w.citizens.len() as u32;
+    let target = match kind {
+        BusinessKind::Farm => people.div_ceil(200),
+        BusinessKind::Grocer => people.div_ceil(130),
+        _ => return 0,
+    };
+    let operating = w
+        .businesses
+        .iter()
+        .filter(|b| b.kind == kind && b.is_operating())
+        .count() as u32;
+    target.saturating_sub(operating)
+}
+
+fn food_supply_strained(w: &World) -> bool {
+    w.config.economy.farm_productivity < 0.75
+        || food_capacity_gap(w, BusinessKind::Grocer) > 0
+        || food_capacity_gap(w, BusinessKind::Farm) > 0
+        || w.businesses
+            .iter()
+            .filter(|b| b.kind == BusinessKind::Grocer && b.is_operating())
+            .map(|b| u64::from(b.inventory))
+            .sum::<u64>()
+            < w.citizens.len() as u64 / 2
+}
+
+fn emergency_food(w: &mut World) {
+    let households = w.households.len();
+    if households == 0 {
+        return;
+    }
+    let start = (w.tick.day_index() % households as u64) as usize;
+    let price = w.import_price(w.config.economy.food_import_price);
+    let mut budget =
+        (crate::institutions::discretionary_cash(w) / 60).min(w.municipality.last_month_spend / 50);
+    for hi in (start..households).chain(0..start) {
+        if budget < price {
+            break;
+        }
+        let h = &w.households[hi];
+        if h.dissolved || h.food > 0 || h.members.is_empty() {
+            continue;
+        }
+        let ration = (h.members.len() as Money * 2).min(budget / price);
+        if w.ledger.balance(h.account) >= ration * price {
+            continue;
+        }
+        let cost = ration * price;
+        if w.ledger
+            .transfer(w.tick, MUNICIPALITY, EXTERNAL, cost, TxReason::Import)
+            .is_ok()
+        {
+            w.households[hi].food += ration as u32;
+            w.today.food_imported += ration as u64;
+            w.municipality.spend_this_month += cost;
+            budget -= cost;
+        }
+    }
+}
+
 pub fn weekly_prices(w: &mut World) {
     let e = w.config.economy.clone();
     let import_food = w.import_price(e.food_import_price);
     let import_goods = w.import_price(e.goods_import_retail_price);
+    let export_food = w.export_price(e.food_export_price);
+    let weak_exports = w.external.export_multiplier < 0.85;
+    let food_strained = food_supply_strained(w);
     for b in w.businesses.iter_mut().filter(|b| b.is_operating()) {
         let s = &b.stats;
         let (up, down, lo, hi) = match b.kind {
             BusinessKind::Grocer => (
                 s.stockouts_week > 3,
                 b.inventory as f64 > s.avg_daily_sales * 6.0,
-                e.food_wholesale_price * 11 / 10,
+                if food_strained {
+                    import_food * 11 / 10
+                } else {
+                    e.food_wholesale_price * 11 / 10
+                },
                 import_food * 9 / 5,
             ),
             BusinessKind::Cafe => (
@@ -369,26 +441,27 @@ pub fn weekly_prices(w: &mut World) {
             ),
             BusinessKind::Workshop => (
                 b.inventory < 30,
-                b.inventory > 200,
+                b.inventory > 200 || (weak_exports && b.inventory > 50 && s.avg_daily_sales < 15.0),
                 e.goods_raw_material_cost * 3 / 2,
                 import_goods * 6 / 5,
             ),
             BusinessKind::Farm => (
                 s.unmet_wholesale_week > 3,
                 b.inventory > 250,
-                e.food_export_price,
+                export_food,
                 import_food * 9 / 10,
             ),
             _ => continue,
         };
-        let factor = if up {
-            1.03
+        let percent = if up {
+            103
         } else if down {
-            0.98
+            98
         } else {
-            1.0
+            100
         };
-        b.price = ((b.price as f64 * factor).round() as Money).clamp(lo, hi.max(lo));
+        b.price = (((i128::from(b.price) * percent + 50) / 100)
+            .clamp(i128::from(lo), i128::from(hi.max(lo)))) as Money;
     }
 }
 
@@ -501,5 +574,92 @@ pub fn weekly_discretionary(w: &mut World) {
         }
         let h = &mut w.households[hi];
         h.comfort = (h.comfort + 0.1).min(1.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::SimConfig;
+    use crate::generator::generate;
+    use crate::time::Tick;
+
+    #[test]
+    fn daytime_stockout_triggers_aid_even_when_grocers_restock() {
+        let mut w = generate(SimConfig::new(2, 60));
+        w.municipality.last_month_spend = sikka(20_000);
+        for household in &mut w.households {
+            household.food = 1;
+        }
+        let household = &mut w.households[0];
+        household.food = 0;
+        w.ledger.transfer_up_to(
+            w.tick,
+            household.account,
+            EXTERNAL,
+            Money::MAX,
+            TxReason::Import,
+        );
+
+        assert!(!food_supply_strained(&w));
+        let mut stocked = w.clone();
+        end_of_day(&mut stocked);
+        assert_eq!(stocked.households[0].food, 0);
+
+        for grocer in w
+            .businesses
+            .iter_mut()
+            .filter(|b| b.kind == BusinessKind::Grocer)
+        {
+            grocer.inventory = 0;
+        }
+        assert!(food_supply_strained(&w));
+        end_of_day(&mut w);
+        assert!(!food_supply_strained(&w));
+        assert!(w.households[0].food > 0);
+    }
+
+    #[test]
+    fn emergency_food_rotates_first_recipient_with_a_one_ration_budget() {
+        let mut w = generate(SimConfig::new(2, 60));
+        let price = w.import_price(w.config.economy.food_import_price);
+        let households = w.households.len() as u64;
+        assert!(households > 3);
+        for household in &mut w.households {
+            household.food = 1;
+        }
+        for hi in [0, 2] {
+            let household = &mut w.households[hi];
+            household.food = 0;
+            w.ledger.transfer_up_to(
+                w.tick,
+                household.account,
+                EXTERNAL,
+                Money::MAX,
+                TxReason::Import,
+            );
+        }
+        emergency_food(&mut w);
+        assert_eq!(w.municipality.spend_this_month, 0);
+
+        w.municipality.last_month_spend = price * 50;
+        for (day, recipient, skipped) in [
+            (0, 0, 2),
+            (1, 2, 0),
+            (households - 1, 0, 2),
+            (households, 0, 2),
+        ] {
+            w.tick = Tick::from_day_hour(day, 23);
+            let before = w.ledger.balance(MUNICIPALITY);
+            emergency_food(&mut w);
+            assert_eq!(w.households[recipient].food, 1, "day {day}");
+            assert_eq!(w.households[skipped].food, 0, "day {day}");
+            assert_eq!(before - w.ledger.balance(MUNICIPALITY), price);
+            w.households[recipient].food = 0;
+        }
+
+        w.households.clear();
+        emergency_food(&mut w);
+        assert_eq!(w.municipality.spend_this_month, price * 4);
     }
 }
