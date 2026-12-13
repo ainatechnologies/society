@@ -10,7 +10,9 @@ use society_multiplayer::{
     },
     Server, DEFAULT_WORLD,
 };
-use society_sim::{citizens::Controller, generator, invariants, persistence, SimConfig};
+use society_sim::{
+    citizens::Controller, economy::ledger::TxReason, generator, invariants, persistence, SimConfig,
+};
 use tokio::{io::AsyncWriteExt, net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
 use tokio_util::codec::{Framed, LengthDelimitedCodec};
 use uuid::Uuid;
@@ -333,6 +335,12 @@ async fn clients_share_authoritative_world_and_recover() {
     let ServerMessage::Accepted { receipt, .. } = a.result(first).await else {
         panic!("gift rejected")
     };
+    let Receipt::Engine { outcome } = &receipt else {
+        panic!("expected an engine receipt for the gift")
+    };
+    let gift_tx = outcome["tx"]
+        .as_u64()
+        .expect("gift receipt includes the ledger transaction ID");
     assert!(matches!(a.result(second).await,
         ServerMessage::CommandRejected { error, .. } if error.code == "insufficient_funds"));
     tokio::join!(
@@ -387,6 +395,22 @@ async fn clients_share_authoritative_world_and_recover() {
     let world = persistence::load_str(&saved.to_string()).unwrap();
     assert_eq!(world.config.settlement_name, DEFAULT_WORLD);
     assert_eq!(world.ledger.total(), 0);
+    let tx = world
+        .ledger
+        .recent
+        .iter()
+        .find(|tx| tx.id.0 == gift_tx)
+        .unwrap();
+    assert_eq!(tx.reason, TxReason::Gift);
+    assert_eq!(tx.amount, amount);
+    assert_eq!(
+        tx.from,
+        world.households[world.citizen(a_id).household.idx()].account
+    );
+    assert_eq!(
+        tx.to,
+        world.households[world.citizen(b_id).household.idx()].account
+    );
     let violations = invariants::check(&world);
     assert!(violations.is_empty(), "{violations:?}");
     assert_eq!(world.citizen_cash(a_id), initial - amount);
@@ -454,6 +478,28 @@ async fn clients_share_authoritative_world_and_recover() {
     )
     .await;
     assert!(matches!(invalid, Err(err) if err.to_string().contains("audit chain mismatch")));
+}
+
+#[tokio::test]
+async fn handshake_requires_protocol_v2() {
+    let data = tempfile::tempdir().unwrap();
+    let server = Running::start(data.path(), vec![]).await;
+    let mut socket = connect(server.addr).await;
+    write(&mut socket, json!({"type": "hello", "version": 1})).await;
+    assert!(matches!(
+        read(&mut socket).await,
+        ServerMessage::Rejected {
+            code: ErrorCode::InvalidVersion,
+            ..
+        }
+    ));
+    let mut socket = connect(server.addr).await;
+    write(&mut socket, json!({"type": "hello", "version": 2})).await;
+    assert!(matches!(
+        read(&mut socket).await,
+        ServerMessage::Welcome { version: 2, .. }
+    ));
+    server.stop().await;
 }
 
 #[tokio::test]

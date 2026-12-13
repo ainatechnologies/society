@@ -4,6 +4,8 @@ The Rust workspace member in `backend/multiplayer` implements the network layer 
 §15.1–15.2. Each configured world has its own worker, engine instance, connection state, and
 storage directory. A socket selects one world at handshake; it cannot address another world's
 population, ledger, or history. The default development world is Nahrabad.
+Wire protocol v2 uses the foundation engine's view and outcome shapes; the engine's save envelope
+remains version 1.
 
 ## What owns what
 

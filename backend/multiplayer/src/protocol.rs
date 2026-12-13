@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::engine::{CitizenId, Command, CommandError, EngineView, Outcome};
 
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 pub const MAX_CLIENT_FRAME: usize = 4 * 1024;
 pub const MAX_SERVER_FRAME: usize = 256 * 1024;
 pub const WORLD_EDGE: i32 = 1_000;

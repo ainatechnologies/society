@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use society_sim::{
     citizens::Controller,
     commands::{self, CommandError as SimError},
+    economy::ledger::TxReason,
     generator, persistence, views, SimConfig, World,
 };
 
@@ -36,20 +37,33 @@ pub(crate) fn simulation_engine(
 
 impl Engine for Simulation {
     fn apply(&mut self, issuer: &Issuer, command: &Command) -> Result<Outcome, CommandError> {
-        let command = serde_json::from_value(command.clone()).map_err(|_| CommandError {
-            code: "invalid_command".to_owned(),
-        })?;
+        let command: commands::Command =
+            serde_json::from_value(command.clone()).map_err(|_| CommandError {
+                code: "invalid_command".to_owned(),
+            })?;
         let issuer = match issuer {
             Issuer::Player { player_id } => commands::Issuer::Player {
                 player_id: player_id.clone(),
             },
             Issuer::System => commands::Issuer::System,
         };
-        commands::apply(&mut self.0, &issuer, command)
-            .map(|outcome| json!(outcome))
-            .map_err(|err| CommandError {
+        let gift_tx =
+            matches!(command, commands::Command::GiveMoney { .. }).then_some(self.0.ledger.next_tx);
+        let result =
+            commands::apply(&mut self.0, &issuer, command).map_err(|err| CommandError {
                 code: error_code(&err).to_owned(),
-            })
+            })?;
+        let mut outcome = json!(result);
+        if let Some(tx) = self
+            .0
+            .ledger
+            .recent
+            .back()
+            .filter(|tx| Some(tx.id.0) == gift_tx && tx.reason == TxReason::Gift)
+        {
+            outcome["tx"] = json!(tx.id);
+        }
+        Ok(outcome)
     }
 
     fn controlled_citizen(&self, player_id: &str) -> Option<CitizenId> {
