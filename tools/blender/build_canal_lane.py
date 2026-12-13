@@ -41,7 +41,7 @@ from pbr_materials import (  # noqa: E402
 
 OUT_DIR = REPO_ROOT / "assets" / "blender"
 DEFAULT_OWNER_CHARS_DIR = Path(
-    os.environ.get("SOCIETY_OWNER_CHARS_DIR", "/home/ubuntu/work/owner-assets/exports/characters")
+    os.environ.get("SOCIETY_OWNER_CHARS_DIR", str(REPO_ROOT / "assets" / "exports" / "characters"))
 )
 
 
