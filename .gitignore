@@ -1,0 +1,17 @@
+/target
+**/*.rs.bk
+/out/
+*.world.json
+# Unreal
+game/Binaries/
+game/Intermediate/
+game/Saved/
+game/DerivedDataCache/
+game/.vs/
+# Blender
+*.blend1
+*.blend2
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
