@@ -103,6 +103,27 @@ fn reopening_recovers_connections_left_online_and_preserves_last_committed_save(
 }
 
 #[test]
+#[cfg(unix)]
+fn dangling_symlink_and_direct_path_share_one_owner_lock() {
+    use std::os::unix::fs::symlink;
+
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("world.sqlite");
+    let first_link = directory.path().join("first.sqlite");
+    let second_link = directory.path().join("second.sqlite");
+    symlink("second.sqlite", &first_link).unwrap();
+    symlink("world.sqlite", &second_link).unwrap();
+
+    let world = WorldStore::open(&first_link, 10).unwrap();
+    assert!(matches!(
+        WorldStore::open(&path, 12),
+        Err(StoreError::WorldInUse)
+    ));
+    drop(world);
+    WorldStore::open(&path, 12).unwrap();
+}
+
+#[test]
 fn bindings_are_unique_and_fresh_login_invalidates_old_resume_token() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("world.sqlite");
