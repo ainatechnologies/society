@@ -37,6 +37,13 @@ via `SocialSimulationContract::apply_event(tick, event)`. It calls `tick_daily` 
 `tick_weekly` at the engine's hour-based cadences. It translates world visibility into
 `ResolvedVisibility` rather than passing the world or the full event log to dialogue.
 
+`World::record_event` sends event-time witnesses to the Section 10 state held by
+`world::social::SocialGraph`. Public world events are shareable, not automatically
+broadcast. Friendship, dating, breakup and marriage events update eligible Section 10
+ties and preserve participants' shared history. Economy and autonomy still use the
+existing runtime bonds and short-term mood memories. Older saves begin Section 10
+tracking on resume; the engine does not reconstruct historical audiences.
+
 Client or AI context uses citizen-scoped queries with authenticated identities.
 `dialogue_knowledge_view(speaker, listener, event)` returns only what the speaker already
 knows and may share with that listener. It acknowledges existing listener knowledge
