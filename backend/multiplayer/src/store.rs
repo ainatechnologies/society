@@ -1,8 +1,11 @@
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
 };
+
+#[cfg(unix)]
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -55,18 +58,26 @@ impl Store {
     pub(crate) fn open(
         dir: &Path,
     ) -> Result<(Self, Option<(SaveEnvelope, TransportState)>), BoxError> {
-        fs::create_dir_all(dir)?;
+        let mut builder = DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        builder.mode(0o700);
+        builder.create(dir)?;
+        #[cfg(unix)]
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
         let lock = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(false)
             .open(dir.join("writer.lock"))?;
         FileExt::try_lock_exclusive(&lock)?;
-        let audit = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .create(true)
-            .open(dir.join("audit.jsonl"))?;
+        let mut options = OpenOptions::new();
+        options.read(true).append(true).create(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let audit = options.open(dir.join("audit.jsonl"))?;
+        #[cfg(unix)]
+        audit.set_permissions(fs::Permissions::from_mode(0o600))?;
         let mut store = Self {
             dir: dir.to_owned(),
             audit,

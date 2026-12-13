@@ -481,6 +481,23 @@ async fn transport_enforces_frame_size_and_rate() {
     server.stop().await;
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn persistence_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path().join("nested");
+    let server = Running::start(&dir, vec![]).await;
+    let world = dir.join(DEFAULT_WORLD);
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&dir), 0o700);
+    assert_eq!(mode(&world), 0o700);
+    assert_eq!(mode(&world.join("checkpoint.json")), 0o600);
+    assert_eq!(mode(&world.join("audit.jsonl")), 0o600);
+    server.stop().await;
+}
+
 #[test]
 fn engine_rejects_corrupt_v1_state_hash() {
     let mut engine = reference_engine(DEFAULT_WORLD, None).unwrap();
