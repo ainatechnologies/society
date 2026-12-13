@@ -17,9 +17,33 @@ The host must route non-economic commands and filter factual events by its knowl
 system before exposing them. Presence, delegation and controller matching restrict what
 AI or players can do. Loans, savings, system tax policy and explicit player `WorkHour`
 are local economy commands; this does not change the shared v1 schemas. Resident setup
-and scenario controls are system-only. A shared engine adapter and save/restore belong
-in the foundation integration; this crate exposes a canonical FNV-1a hash of its
-serialized state, including the seeded ChaCha8 RNG.
+and scenario controls are system-only. The standalone crate exposes a canonical
+FNV-1a hash of its serialized state, including the seeded ChaCha8 RNG.
+
+### Live foundation World
+
+The foundation runner uses its own authoritative ledger and existing daily, weekly,
+and monthly hooks. The standalone crate remains a separate test harness; the two
+runners do not share state or save formats.
+
+- **Municipality:** A monthly deficit or a low reserve moves income tax up by one
+  percentage point, within the existing 5–25% band. A sustained surplus above the
+  reserve band can lower the rate. Extra public-works posts use a share of recent
+  net revenue, with a larger share during high unemployment. At the tax floor,
+  a portion of surplus above eight months of operating spending goes back to
+  households as a per-person income-tax rebate rather than accumulating indefinitely.
+- **Food shortages:** Low pantry coverage is addressed by imports for eligible
+  empty pantries when farm productivity, seller capacity or grocer stock is low.
+  The Municipality pays External through the ledger, with a daily spending cap.
+  Where farms or grocers are scarce, a budgeted matching grant lowers the cost
+  of entry; grocery prices during shortages account for replacement import costs.
+- **Recession:** Weak sales and payroll stress lower AI-managed private wages
+  in bounded steps. Businesses reopen vacancies when demand and cash can support
+  them; weak export markets allow workshop prices to adjust toward domestic demand.
+  Benefits and discretionary spending are bounded by available reserves.
+- **Insolvent closure:** Cash on hand goes to final wages before owner liquidation.
+  Employees share that cash in proportion to earned wages, with rounding in integer
+  paisa and citizen ID order making the remainder deterministic.
 
 | Cadence | Economy work |
 | --- | --- |
