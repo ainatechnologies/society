@@ -131,7 +131,7 @@ pub fn talk(w: &mut World, a: CitizenId, b: CitizenId) -> bool {
         && ca.partner.is_none()
         && cb.partner.is_none()
         && ca.age_years(t).abs_diff(cb.age_years(t)) <= 12
-        && !w.social.has_tie(a, b, Tie::Family);
+        && !related_for_dating(w, a, b);
     if eligible
         && w.social.affection(a, b) >= 0.45
         && w.social.affection(b, a) >= 0.45
@@ -149,6 +149,21 @@ pub fn talk(w: &mut World, a: CitizenId, b: CitizenId) -> bool {
         );
     }
     true
+}
+
+fn related_for_dating(w: &World, a: CitizenId, b: CitizenId) -> bool {
+    if w.social.has_tie(a, b, Tie::Family) {
+        return true;
+    }
+    match (
+        w.citizen(a).population.parents,
+        w.citizen(b).population.parents,
+    ) {
+        (Some(a), Some(b)) => a.iter().any(|parent| b.contains(parent)),
+        (Some(parents), None) => parents.iter().any(|&p| w.social.has_tie(p, b, Tie::Family)),
+        (None, Some(parents)) => parents.iter().any(|&p| w.social.has_tie(p, a, Tie::Family)),
+        (None, None) => false,
+    }
 }
 
 /// `teller` may pass on their most salient piece of news that `listener` does not know.

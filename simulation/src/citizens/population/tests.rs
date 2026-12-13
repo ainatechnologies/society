@@ -46,6 +46,36 @@ fn fund(w: &mut World, h: HouseholdId, amount: i64) {
 }
 
 #[test]
+fn siblings_with_a_shared_parent_never_date_even_without_a_direct_tie() {
+    let mut w = generator::empty_world(config(10, 7));
+    let h = home(&mut w, 7, 0);
+    let mother = citizen(&mut w, h, 45, Sex::Female);
+    let father = citizen(&mut w, h, 45, Sex::Male);
+    let other_parent = citizen(&mut w, h, 45, Sex::Male);
+    let younger = citizen(&mut w, h, 20, Sex::Female);
+    let half_sibling = citizen(&mut w, h, 22, Sex::Male);
+    let original_sibling = citizen(&mut w, h, 23, Sex::Male);
+    let unrelated = citizen(&mut w, h, 23, Sex::Male);
+    w.citizens[younger.idx()].population.parents = Some([mother, father]);
+    w.citizens[half_sibling.idx()].population.parents = Some([mother, other_parent]);
+    w.social
+        .add_tie_pair(mother, original_sibling, Tie::Family, Tie::Family, w.tick);
+
+    for other in [half_sibling, original_sibling, unrelated] {
+        for _ in 0..150 {
+            for (a, b) in [(younger, other), (other, younger)] {
+                let bond = w.social.bond_mut(a, b, w.tick);
+                bond.affection = 1.0;
+                bond.familiarity = 1.0;
+            }
+            crate::autonomy::social::talk(&mut w, other, younger);
+        }
+        assert!(!w.social.has_tie(younger, other, Tie::Family));
+        assert_eq!(w.citizen(other).partner.is_some(), other == unrelated);
+    }
+}
+
+#[test]
 fn conception_requires_finances_and_room_and_birth_keeps_both_parent_ids() {
     let mut w = generator::empty_world(config(42, 2));
     let h = home(&mut w, 2, 0);
