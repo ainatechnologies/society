@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["simulation", "simulation/cli"]
+members = ["simulation", "simulation/cli", "simulation/src/narratives", "backend/communication"]
 
 [workspace.package]
 version = "0.1.0"

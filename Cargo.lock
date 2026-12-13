@@ -294,6 +294,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "society-communication"
+version = "0.1.0"
+
+[[package]]
+name = "society-narratives"
+version = "0.1.0"
+dependencies = [
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "society-sim"
 version = "0.1.0"
 dependencies = [

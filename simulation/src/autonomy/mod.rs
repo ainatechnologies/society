@@ -11,8 +11,8 @@ use crate::economy::{labor, market, BusinessKind};
 use crate::ids::{BusinessId, CitizenId};
 use crate::narratives::events::{EventKind, Visibility};
 use crate::narratives::memory;
-use crate::world::social::Tie;
 use crate::time::DAYS_PER_YEAR;
+use crate::world::social::Tie;
 use crate::world::World;
 use rand::Rng;
 
