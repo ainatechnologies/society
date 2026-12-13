@@ -2,8 +2,11 @@
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+from stat import S_IWGRP, S_IWOTH, S_IWUSR
 from tempfile import TemporaryDirectory
 
 import bpy
@@ -53,6 +56,38 @@ def subsurface_png():
     return data
 
 
+def publish_exports(stage, out, files):
+    backups = stage / "previous"
+    existing = set()
+    for relative in files:
+        destination = out / relative
+        destination.parent.mkdir(exist_ok=True)
+        if destination.is_dir():
+            raise IsADirectoryError(destination)
+        if destination.exists() or destination.is_symlink():
+            if not destination.lstat().st_mode & (S_IWUSR | S_IWGRP | S_IWOTH):
+                raise PermissionError(f"Export destination is read-only: {destination}")
+            backup = backups / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(destination, backup, follow_symlinks=False)
+            existing.add(relative)
+    installed = []
+    try:
+        for relative in files:
+            (stage / relative).replace(out / relative)
+            installed.append(relative)
+    except OSError as exc:
+        for relative in reversed(installed):
+            try:
+                if relative in existing:
+                    (backups / relative).replace(out / relative)
+                else:
+                    (out / relative).unlink()
+            except OSError as rollback_error:
+                exc.add_note(f"Could not roll back {out / relative}: {rollback_error}")
+        raise
+
+
 def export(out, formats):
     if not bpy.data.filepath:
         raise ValueError("Open a saved .blend before exporting.")
@@ -95,11 +130,14 @@ def export(out, formats):
     }
     with TemporaryDirectory(dir=out) as directory:
         stage = Path(directory)
-        (stage / SUBSURFACE_MAP).write_bytes(scatter_png)
-        (stage / f"{ASSET}.json").write_text(json.dumps(data, indent=2) + "\n")
-        outputs = {SUBSURFACE_MAP: out / data["skin_subsurface_weight_map"],
-                   f"{ASSET}.json": out / "metadata" / f"{ASSET}.json"}
-        for fmt in formats:
+        sidecar = Path(data["skin_subsurface_weight_map"])
+        metadata = Path("metadata") / f"{ASSET}.json"
+        (stage / sidecar.parent).mkdir()
+        (stage / sidecar).write_bytes(scatter_png)
+        (stage / metadata.parent).mkdir()
+        (stage / metadata).write_text(json.dumps(data, indent=2) + "\n")
+        outputs = [sidecar, metadata]
+        for fmt in dict.fromkeys(formats):
             filename = f"{ASSET}.{fmt}"
             path = str(stage / filename)
             if fmt == "glb":
@@ -117,13 +155,14 @@ def export(out, formats):
                 )
             if "FINISHED" not in result or not (stage / filename).is_file():
                 raise RuntimeError(f"{fmt.upper()} export did not finish")
-            outputs[filename] = out / filename
-        for destination in outputs.values():
-            destination.parent.mkdir(exist_ok=True)
-            if destination.is_dir():
-                raise IsADirectoryError(destination)
-        for filename, destination in outputs.items():
-            (stage / filename).replace(destination)
+            outputs.append(Path(filename))
+        # The verifier resets its scene on import, so run it in a separate Blender process.
+        subprocess.run([
+            bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1",
+            "--python", str(Path(__file__).resolve()), "--", "--out", str(stage),
+            "verify", "--formats", *formats,
+        ], check=True)
+        publish_exports(stage, out, outputs)
     print(f"Exported {ASSET}: {len(meshes)} skinned meshes, {triangles} triangles")
 
 
