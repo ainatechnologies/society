@@ -1,236 +1,29 @@
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{BufRead, BufReader},
-    net::SocketAddr,
-    path::Path,
-    process::{Child, Command, Stdio},
-    time::Duration,
-};
+mod support;
 
-use futures_util::{SinkExt, StreamExt};
+use std::{fs, net::SocketAddr, path::Path, time::Duration};
+
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use society_multiplayer::{
-    engine::{CitizenId, EngineView},
+    engine::CitizenId,
     protocol::{
         ClientMessage, ErrorCode, GuestJoin, Intent, Position, Receipt, ServerMessage,
-        INTEREST_RADIUS, MAX_CLIENT_FRAME, MAX_SERVER_FRAME, VERSION,
+        INTEREST_RADIUS, MAX_CLIENT_FRAME,
     },
     Server, DEFAULT_WORLD,
 };
 use society_sim::{
-    citizens::{Ambition, Controller, Sex},
-    economy::ledger::TxReason,
-    generator, invariants, persistence, SimConfig,
+    citizens::Controller, economy::ledger::TxReason, generator, invariants, persistence, SimConfig,
 };
-use tokio::{io::AsyncWriteExt, net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
-use tokio_util::codec::{Framed, LengthDelimitedCodec};
+use tokio::{io::AsyncWriteExt, time::timeout};
 use uuid::Uuid;
 
-struct Running {
-    addr: SocketAddr,
-    shutdown: oneshot::Sender<()>,
-    task: JoinHandle<std::io::Result<()>>,
-}
-
-impl Running {
-    async fn start(path: &Path, worlds: Vec<String>) -> Self {
-        let server = Server::bind("127.0.0.1:0".parse().unwrap(), path.to_owned(), worlds)
-            .await
-            .unwrap();
-        let addr = server.local_addr().unwrap();
-        let (shutdown, done) = oneshot::channel();
-        let task = tokio::spawn(server.run(async {
-            let _ = done.await;
-        }));
-        Self {
-            addr,
-            shutdown,
-            task,
-        }
-    }
-
-    async fn stop(self) {
-        self.shutdown.send(()).unwrap();
-        timeout(Duration::from_secs(5), self.task)
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-    }
-}
-
-type Socket = Framed<TcpStream, LengthDelimitedCodec>;
-
-async fn connect(addr: SocketAddr) -> Socket {
-    let stream = TcpStream::connect(addr).await.unwrap();
-    stream.set_nodelay(true).unwrap();
-    Framed::new(
-        stream,
-        LengthDelimitedCodec::builder()
-            .max_frame_length(MAX_SERVER_FRAME)
-            .new_codec(),
-    )
-}
-
-async fn write(socket: &mut Socket, message: impl serde::Serialize) {
-    let json = serde_json::to_vec(&message).unwrap();
-    socket.send(json.as_slice()).await.unwrap();
-}
-
-async fn read(socket: &mut Socket) -> ServerMessage {
-    let bytes = timeout(Duration::from_secs(5), socket.next())
-        .await
-        .expect("timed out waiting for frame")
-        .expect("server closed")
-        .expect("invalid frame");
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-fn hello(world: Option<&str>, resume_token: Option<Uuid>) -> ClientMessage {
-    ClientMessage::Hello {
-        version: VERSION,
-        world: world.map(str::to_owned),
-        resume_token,
-        guest: None,
-    }
-}
-
-fn guest(path: &Path, world: &str) -> GuestJoin {
-    GuestJoin {
-        credential: Server::issue_guest(path, world).unwrap().parse().unwrap(),
-        given_name: "Farzaneh".to_owned(),
-        family_name: "Daryani".to_owned(),
-        sex: Sex::Female,
-        age_years: 25,
-        ambition: Ambition::Service,
-    }
-}
-
-fn enroll(world: Option<&str>, guest: GuestJoin) -> ClientMessage {
-    ClientMessage::Hello {
-        version: VERSION,
-        world: world.map(str::to_owned),
-        resume_token: None,
-        guest: Some(guest),
-    }
-}
-
-fn database(path: &Path) -> rusqlite::Connection {
-    rusqlite::Connection::open(path.join(DEFAULT_WORLD).join("world.sqlite")).unwrap()
-}
-
-fn audit_count(db: &rusqlite::Connection) -> i64 {
-    db.query_row("SELECT COUNT(*) FROM command_audit", [], |row| row.get(0))
-        .unwrap()
-}
-
-struct Client {
-    socket: Socket,
-    citizen: CitizenId,
-    token: Uuid,
-    nearby: BTreeMap<CitizenId, Position>,
-    you: Option<EngineView>,
-}
+use support::{
+    audit_count, connect, database, enroll, gift, guest, hello, read, write, Client, Running,
+    Socket,
+};
 
 impl Client {
-    async fn join(addr: SocketAddr, message: ClientMessage) -> Self {
-        let ClientMessage::Hello { world, .. } = &message else {
-            panic!("expected hello");
-        };
-        let expected = world.as_deref().unwrap_or(DEFAULT_WORLD);
-        let mut socket = connect(addr).await;
-        write(&mut socket, &message).await;
-        let ServerMessage::Welcome {
-            citizen,
-            resume_token,
-            world: actual,
-            version,
-        } = read(&mut socket).await
-        else {
-            panic!("expected welcome")
-        };
-        assert_eq!(expected, actual);
-        assert_eq!(VERSION, version);
-        let mut client = Self {
-            socket,
-            citizen,
-            token: resume_token,
-            nearby: BTreeMap::new(),
-            you: None,
-        };
-        assert!(matches!(
-            client.receive().await,
-            ServerMessage::Snapshot { .. }
-        ));
-        client
-    }
-
-    async fn receive(&mut self) -> ServerMessage {
-        let message = read(&mut self.socket).await;
-        match &message {
-            ServerMessage::Snapshot { nearby, you, .. } => {
-                self.nearby = nearby
-                    .iter()
-                    .map(|view| (view.citizen, view.position))
-                    .collect();
-                self.you = Some(you.clone());
-            }
-            ServerMessage::Delta {
-                upsert,
-                remove,
-                you,
-                ..
-            } => {
-                self.nearby
-                    .extend(upsert.iter().map(|view| (view.citizen, view.position)));
-                for citizen in remove {
-                    self.nearby.remove(citizen);
-                }
-                if you.is_some() {
-                    self.you = you.clone();
-                }
-            }
-            _ => {}
-        }
-        message
-    }
-
-    async fn until(&mut self, predicate: impl Fn(&Self) -> bool) {
-        timeout(Duration::from_secs(5), async {
-            while !predicate(self) {
-                self.receive().await;
-            }
-        })
-        .await
-        .expect("expected state not replicated");
-    }
-
-    async fn send(&mut self, request_id: Uuid, intent: Intent) {
-        write(&mut self.socket, ClientMessage::Act { request_id, intent }).await;
-    }
-
-    async fn result(&mut self, id: Uuid) -> ServerMessage {
-        loop {
-            match self.receive().await {
-                result @ (ServerMessage::Accepted { request_id, .. }
-                | ServerMessage::CommandRejected { request_id, .. }) => {
-                    assert_eq!(id, request_id);
-                    return result;
-                }
-                result @ ServerMessage::Rejected {
-                    request_id: Some(request_id),
-                    ..
-                } => {
-                    assert_eq!(id, request_id);
-                    return result;
-                }
-                ServerMessage::Delta { .. } => {}
-                unexpected => panic!("unexpected reply: {unexpected:?}"),
-            }
-        }
-    }
-
     async fn act(&mut self, intent: Intent) -> ServerMessage {
         let request_id = Uuid::new_v4();
         self.send(request_id, intent).await;
@@ -238,26 +31,24 @@ impl Client {
     }
 
     async fn move_x(&mut self, dx: i32) {
-        for _ in 0..3 {
-            match self.act(Intent::Move { dx, dy: 0 }).await {
+        let start = self.nearby[&self.citizen];
+        let expected = Position {
+            x: start.x + dx,
+            y: start.y,
+        };
+        let reply = self.act(Intent::Move { dx, dy: 0 }).await;
+        assert!(
+            matches!(
+                reply,
                 ServerMessage::Accepted {
                     receipt: Receipt::Applied,
                     ..
-                } => return,
-                ServerMessage::Rejected {
-                    code: ErrorCode::MovementTooFast,
-                    ..
-                } => {}
-                other => panic!("unexpected movement reply: {other:?}"),
-            }
-        }
-        panic!("movement was repeatedly rate limited");
-    }
-
-    fn balance(&self) -> i64 {
-        self.you.as_ref().unwrap().household["cash"]
-            .as_i64()
-            .unwrap()
+                }
+            ),
+            "unexpected movement reply: {reply:?}"
+        );
+        self.until(|client| client.nearby.get(&client.citizen) == Some(&expected))
+            .await;
     }
 
     fn events(&self) -> &[Value] {
@@ -269,12 +60,6 @@ impl Client {
             .iter()
             .filter(|event| event["text"].as_str().unwrap().contains(" gave "))
             .collect()
-    }
-}
-
-fn gift(from: CitizenId, to: CitizenId, amount: i64) -> Intent {
-    Intent::Command {
-        command: json!({ "type": "GiveMoney", "from": from, "to": to, "amount": amount }),
     }
 }
 
@@ -636,6 +421,9 @@ async fn lost_welcome_allows_guest_and_resume_retries_across_restart() {
     let client = Client::join(server.addr, guest_hello).await;
     assert_eq!(client.citizen, citizen);
     let resume_hello = hello(None, Some(client.token));
+    observer
+        .until(|client| client.nearby.contains_key(&citizen))
+        .await;
     drop(client);
     observer
         .until(|client| !client.nearby.contains_key(&citizen))
@@ -894,90 +682,4 @@ async fn a_world_without_vacant_housing_still_resumes_players() {
         }
     }
     panic!("expected the generated world to run out of housing");
-}
-
-struct ServerProcess(Child);
-
-impl ServerProcess {
-    fn start(path: &Path) -> (Self, SocketAddr) {
-        let mut process = Self(
-            Command::new(env!("CARGO_BIN_EXE_society-multiplayer"))
-                .arg("127.0.0.1:0")
-                .arg(path)
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap(),
-        );
-        let mut line = String::new();
-        let mut output = BufReader::new(process.0.stderr.take().unwrap());
-        output.read_line(&mut line).unwrap();
-        let addr = line
-            .trim()
-            .strip_prefix("multiplayer listening on ")
-            .unwrap_or_else(|| panic!("server failed to start: {line}"))
-            .parse()
-            .unwrap();
-        (process, addr)
-    }
-}
-
-impl Drop for ServerProcess {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-#[tokio::test]
-async fn committed_gift_retries_after_process_crash_without_reading_the_ack() {
-    let data = tempfile::tempdir().unwrap();
-    let a_guest = guest(data.path(), DEFAULT_WORLD);
-    let b_guest = guest(data.path(), DEFAULT_WORLD);
-    let (process, addr) = ServerProcess::start(data.path());
-    let (mut a, mut b) = tokio::join!(
-        Client::join(addr, enroll(None, a_guest)),
-        Client::join(addr, enroll(None, b_guest)),
-    );
-    let (a_id, b_id) = (a.citizen, b.citizen);
-    let (a_token, b_token) = (a.token, b.token);
-    let (a_initial, b_initial) = (a.balance(), b.balance());
-    let request = Uuid::new_v4();
-    a.send(request, gift(a_id, b_id, 10)).await;
-    b.until(|client| client.balance() == b_initial + 10).await;
-    drop(process);
-    drop((a, b));
-
-    let db = database(data.path());
-    assert_eq!(audit_count(&db), 1);
-    let stored: Vec<u8> = db
-        .query_row(
-            "SELECT receipt FROM command_receipts WHERE request_id = ?1",
-            [request.to_string()],
-            |row| row.get(0),
-        )
-        .unwrap();
-    let stored: Value = serde_json::from_slice(&stored).unwrap();
-    drop(db);
-
-    let server = Running::start(data.path(), vec![]).await;
-    let (mut a, b) = tokio::join!(
-        Client::join(server.addr, hello(None, Some(a_token))),
-        Client::join(server.addr, hello(None, Some(b_token))),
-    );
-    assert_eq!(a.citizen, a_id);
-    assert_eq!(b.citizen, b_id);
-    a.send(request, gift(a_id, b_id, 10)).await;
-    let ServerMessage::Accepted {
-        receipt: Receipt::Engine { outcome },
-        ..
-    } = a.result(request).await
-    else {
-        panic!("committed command did not replay");
-    };
-    assert!(stored["gift_transaction"].is_u64());
-    assert_eq!(outcome["tx"], stored["gift_transaction"]);
-    assert_eq!(a.balance(), a_initial - 10);
-    assert_eq!(b.balance(), b_initial + 10);
-    server.stop().await;
-    assert_eq!(audit_count(&database(data.path())), 1);
 }
