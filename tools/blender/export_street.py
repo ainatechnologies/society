@@ -3,6 +3,7 @@
 import argparse
 import sys
 from pathlib import Path
+from statistics import median
 
 import bpy
 
@@ -50,12 +51,24 @@ def write(path, materials):
                              export_extras=True, export_animations=False)
 
 
-def proxy(source, index):
+def top_z(obj):
+    return max((obj.matrix_world @ vertex.co).z for vertex in obj.data.vertices)
+
+
+def proxy(source, index, paving_top):
     obj = source.copy()
     obj.data = source.data.copy()
     obj.name = f"collision_{index:02d}_{source.name.lower().replace(' ', '_')}"
     obj.modifiers.clear()
     obj.data.materials.clear()
+    if source.name == "Paving foundation":
+        to_local = source.matrix_world.inverted()
+        top = top_z(source)
+        for vertex in obj.data.vertices:
+            world = source.matrix_world @ vertex.co
+            if abs(world.z - top) < 1e-6:
+                world.z = paving_top
+                vertex.co = to_local @ world
     obj["asset_role"] = "collision"
     bpy.context.scene.collection.objects.link(obj)
     return obj
@@ -72,7 +85,9 @@ def main():
 
     sources = [o for c in modules.values() for o in c.objects
                if o.name.partition(".")[0] in PROXY_SOURCES]
-    proxies = [proxy(o, i) for i, o in enumerate(sorted(sources, key=lambda o: o.name))]
+    paving_top = median(top_z(o) for o in modules["01"].objects
+                        if o.name.partition(".")[0] == "Stone flag")
+    proxies = [proxy(o, i, paving_top) for i, o in enumerate(sorted(sources, key=lambda o: o.name))]
     select(proxies)
     write(args.output / "nahrabad_street_collision.glb", "NONE")
 
