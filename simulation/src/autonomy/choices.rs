@@ -10,6 +10,7 @@ use crate::ids::{BusinessId, CitizenId, EventId, HouseholdId};
 use crate::world::social::Tie;
 use crate::World;
 use rand::Rng;
+use std::cmp::Reverse;
 
 #[derive(Clone, Copy)]
 enum Choice {
@@ -46,7 +47,7 @@ pub(super) fn deliberate(w: &mut World, id: CitizenId, school: Option<BusinessId
                 Fidelity::Important => 12,
                 Fidelity::Human => 0,
             };
-            for b in w
+            let mut vacancies: Vec<_> = w
                 .businesses
                 .iter()
                 .filter(|b| {
@@ -55,17 +56,24 @@ pub(super) fn deliberate(w: &mut World, id: CitizenId, school: Option<BusinessId
                         && labor::qualifies(w, id, b.id)
                         && current.is_none_or(|job| b.hourly_wage > job.hourly_wage)
                 })
-                .take(depth)
-            {
-                options.push((
-                    Motive::Employment {
-                        seeking: current.is_none(),
-                        wage: b.hourly_wage,
-                        aptitude: (c.skills.get(b.kind.key_skill()) / 4.0) as u8,
-                    },
-                    Choice::Apply(b.id),
-                ));
-            }
+                .map(|b| {
+                    (
+                        b.id,
+                        Motive::Employment {
+                            seeking: current.is_none(),
+                            wage: b.hourly_wage,
+                            aptitude: (c.skills.get(b.kind.key_skill()) / 4.0) as u8,
+                        },
+                    )
+                })
+                .collect();
+            vacancies.sort_unstable_by_key(|(id, motive)| (Reverse(motive.utility()), *id));
+            options.extend(
+                vacancies
+                    .into_iter()
+                    .take(depth)
+                    .map(|(id, motive)| (motive, Choice::Apply(id))),
+            );
         }
     }
     if c.fidelity >= Fidelity::Persistent {

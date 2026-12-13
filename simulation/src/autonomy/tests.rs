@@ -12,6 +12,73 @@ fn world(population: u32) -> World {
     generator::generate(SimConfig::new(42, population))
 }
 
+fn vacancies(w: &mut World, id: CitizenId, count: usize) -> Vec<BusinessId> {
+    let jobs: Vec<_> = w
+        .businesses
+        .iter()
+        .filter(|b| labor::qualifies(w, id, b.id))
+        .take(count)
+        .map(|b| b.id)
+        .collect();
+    assert_eq!(jobs.len(), count);
+    for b in &mut w.businesses {
+        b.openings = u32::from(jobs.contains(&b.id));
+        b.applicants.clear();
+    }
+    jobs
+}
+
+#[test]
+fn persistent_citizen_considers_a_better_vacancy_beyond_the_first_four() {
+    let mut w = world(300);
+    let id = w
+        .citizens
+        .iter()
+        .find(|c| c.is_working_age(w.tick) && c.employment.is_none())
+        .unwrap()
+        .id;
+    w.citizens[id.idx()].seeks_work = true;
+    w.citizens[id.idx()].fidelity = Fidelity::Persistent;
+    w.citizens[id.idx()].skills.0.fill(0.0);
+    w.tick = Tick(10 + u64::from(id.0 % 2));
+    let jobs = vacancies(&mut w, id, 5);
+    for &job in &jobs[..4] {
+        w.businesses[job.idx()].hourly_wage = 100;
+    }
+    let best = jobs[4];
+    w.businesses[best.idx()].hourly_wage = 2_400;
+    assert!(choices::deliberate(&mut w, id, None));
+    assert_eq!(w.businesses[best.idx()].applicants, [id]);
+}
+
+#[test]
+fn persistent_citizen_shortlists_a_better_fit_despite_lower_wage() {
+    let mut w = world(300);
+    let id = w
+        .citizens
+        .iter()
+        .find(|c| c.is_working_age(w.tick) && c.employment.is_none())
+        .unwrap()
+        .id;
+    let c = &mut w.citizens[id.idx()];
+    c.seeks_work = true;
+    c.fidelity = Fidelity::Persistent;
+    c.skills.0.fill(0.0);
+    c.skills.add(crate::citizens::Skill::Craft, 100.0);
+    w.tick = Tick(10 + u64::from(id.0 % 2));
+    let jobs = vacancies(&mut w, id, 5);
+    for &job in &jobs[..4] {
+        let b = &mut w.businesses[job.idx()];
+        b.kind = BusinessKind::Farm;
+        b.hourly_wage = 2_000;
+    }
+    let best_fit = &mut w.businesses[jobs[4].idx()];
+    best_fit.kind = BusinessKind::Workshop;
+    best_fit.hourly_wage = 1_900;
+    assert!(choices::deliberate(&mut w, id, None));
+    assert_eq!(w.businesses[jobs[4].idx()].applicants, [id]);
+}
+
 fn add_player(w: &mut World) -> CitizenId {
     let Outcome::CharacterCreated { citizen, .. } = commands::apply(
         w,
