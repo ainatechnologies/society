@@ -96,21 +96,31 @@ def publish_exports(stage, out, files):
         raise
 
 
-def export(out, formats, asset=ASSET):
+def rig_asset_id(rig, expected=None):
+    actual = rig.get("asset_id")
+    if actual not in (ASSET, HERO):
+        raise ValueError(f"Unsupported rig asset_id: {actual!r}")
+    if expected is not None and actual != expected:
+        raise ValueError(f"Asset label {expected!r} does not match rig asset_id {actual!r}")
+    return actual
+
+
+def export(out, formats, asset=None):
     if not bpy.data.filepath:
         raise ValueError("Open a saved .blend before exporting.")
     source = Path(bpy.data.filepath).resolve()
     if source.is_relative_to(REPO):
         source = source.relative_to(REPO)
+    objects = list(bpy.data.collections["CHARACTER"].all_objects)
+    rig, = [obj for obj in objects if obj.type == "ARMATURE"]
+    asset = rig_asset_id(rig, asset)
     scatter_png = subsurface_png()
     scene = bpy.context.scene
     scene.frame_set(1)
-    objects = list(bpy.data.collections["CHARACTER"].all_objects)
     meshes = [obj for obj in objects if obj.type == "MESH"]
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
         obj.select_set(True)
-    rig, = [obj for obj in objects if obj.type == "ARMATURE"]
     bpy.context.view_layer.objects.active = rig
     triangles = 0
     for obj in meshes:
@@ -162,7 +172,7 @@ def export(out, formats, asset=ASSET):
                     filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"},
                     axis_forward="-Y", axis_up="Z", apply_unit_scale=True, apply_scale_options="FBX_SCALE_UNITS",
                     use_mesh_modifiers=False, add_leaf_bones=False, bake_anim_use_nla_strips=True,
-                    bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True,
+                    bake_anim_use_all_actions=False, path_mode="COPY", embed_textures=True, use_custom_props=True,
                 )
             if "FINISHED" not in result or not (stage / filename).is_file():
                 raise RuntimeError(f"{fmt.upper()} export did not finish")
@@ -179,6 +189,8 @@ def export(out, formats, asset=ASSET):
 
 def verify(out, formats, asset=ASSET):
     metadata = json.loads((out / "metadata" / f"{asset}.json").read_text())
+    if metadata["id"] != asset:
+        raise ValueError(f"Metadata id {metadata['id']!r} does not match asset label {asset!r}")
     scatter = bpy.data.images.load(str(out / metadata["skin_subsurface_weight_map"]))
     assert tuple(scatter.size) == (2048, 2048), "Subsurface weight map missing or invalid"
     for fmt in formats:
@@ -187,8 +199,9 @@ def verify(out, formats, asset=ASSET):
         if fmt == "glb":
             bpy.ops.import_scene.gltf(**args)
         else:
-            bpy.ops.import_scene.fbx(**args)
+            bpy.ops.import_scene.fbx(**args, use_custom_props=True)
         rig, = [obj for obj in bpy.data.objects if obj.type == "ARMATURE"]
+        rig_asset_id(rig, asset)
         meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and
                   not any(c.name == "glTF_not_exported" for c in obj.users_collection)]
         assert not any(obj.type in ("LIGHT", "CAMERA") or obj.name.startswith("Body_Fitting")
@@ -265,7 +278,8 @@ def verify(out, formats, asset=ASSET):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--asset", choices=(ASSET, HERO), default=ASSET)
+    parser.add_argument("--asset", choices=(ASSET, HERO),
+                        help="Defaults to the rig's asset_id for export and to the citizen otherwise")
     sub = parser.add_subparsers(dest="action", required=True)
     images = sub.add_parser("render")
     images.add_argument("--views", nargs="+", choices=(*CAMERAS, *HERO_CAMERAS), default=CAMERAS)
@@ -281,11 +295,11 @@ def main():
     out = options.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if options.action == "render":
-        render(out, options.views, options.percent, options.samples, options.asset)
+        render(out, options.views, options.percent, options.samples, options.asset or ASSET)
     elif options.action == "export":
         export(out, options.formats, options.asset)
     else:
-        verify(out, options.formats, options.asset)
+        verify(out, options.formats, options.asset or ASSET)
 
 
 if __name__ == "__main__":
