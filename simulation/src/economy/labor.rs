@@ -386,11 +386,9 @@ pub fn weekly_staffing(w: &mut World) {
             let owner_is_player = w.businesses[bi]
                 .owner
                 .is_some_and(|o| !w.citizens[o.idx()].is_ai());
-            if owner_is_player {
-                // Player owners lay off through the LayOff command.
-                continue;
-            }
-            for _ in target..staff {
+            // Player owners lay off through the LayOff command.
+            let surplus = if owner_is_player { staff } else { target };
+            for _ in surplus..staff {
                 let owner = w.businesses[bi].owner;
                 let victim = w.businesses[bi].employees.iter().copied().min_by(|&x, &y| {
                     let score = |c: CitizenId| {
