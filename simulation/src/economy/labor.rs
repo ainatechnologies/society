@@ -19,6 +19,10 @@ pub fn qualifies(w: &World, c: CitizenId, b: BusinessId) -> bool {
         && cit.education >= biz.kind.min_education()
         && biz.owner != Some(c)
         && cit.employer() != Some(b)
+        && cit
+            .employment
+            .as_ref()
+            .is_none_or(|e| e.role != Role::Owner)
 }
 
 /// The citizen applies to the most attractive open vacancy they qualify for.
