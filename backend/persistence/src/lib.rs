@@ -11,9 +11,10 @@ use society_identity::{CitizenId, GuestCredential, PlayerId, PlayerIdentity, Ses
 use thiserror::Error;
 
 pub mod engine;
+mod joins;
 mod requests;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const SAVE_CHECKPOINT: &str = "INSERT INTO checkpoint (id, envelope) VALUES (1, ?1)
     ON CONFLICT(id) DO UPDATE SET envelope = excluded.envelope";
 
@@ -102,6 +103,16 @@ impl WorldStore {
         }
         if version < 3 {
             transaction.execute_batch(include_str!("requests.sql"))?;
+        }
+        if version < 4 {
+            transaction.execute_batch(
+                "CREATE TABLE pending_joins (
+                    player_id TEXT PRIMARY KEY NOT NULL REFERENCES players(player_id),
+                    credential_hash BLOB NOT NULL CHECK (length(credential_hash) = 32),
+                    kind TEXT NOT NULL CHECK (kind IN ('guest', 'resume')),
+                    UNIQUE (kind, credential_hash)
+                ) STRICT;",
+            )?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
         transaction.execute(
@@ -246,6 +257,14 @@ impl WorldStore {
         if changed == 0 {
             return Err(StoreError::AlreadyBound.into());
         }
+        if let Some((credential, _)) = guest {
+            transaction
+                .execute(
+                    "INSERT INTO pending_joins VALUES (?1, ?2, 'guest')",
+                    params![player.to_string(), credential.fingerprint().as_slice()],
+                )
+                .map_err(StoreError::from)?;
+        }
         transaction
             .execute(SAVE_CHECKPOINT, [&envelope])
             .map_err(StoreError::from)?;
@@ -259,24 +278,12 @@ impl WorldStore {
         })
     }
 
-    fn identity_for_resume(&self, token: &SessionToken) -> Result<PlayerIdentity, StoreError> {
-        self.find_session(token, false)
-    }
-
     /// Resolve the engine issuer for an active connection. Never trust one supplied by a client.
     pub fn authenticate(&self, token: &SessionToken) -> Result<PlayerIdentity, StoreError> {
-        self.find_session(token, true)
-    }
-
-    fn find_session(
-        &self,
-        token: &SessionToken,
-        active_only: bool,
-    ) -> Result<PlayerIdentity, StoreError> {
         self.connection
             .query_row(
-                "SELECT player_id, citizen_id FROM players WHERE token_hash = ?1 AND (?2 = 0 OR online = 1)",
-                params![token.fingerprint().as_slice(), active_only],
+                "SELECT player_id, citizen_id FROM players WHERE token_hash = ?1 AND online = 1",
+                [token.fingerprint().as_slice()],
                 |row| {
                     let player: String = row.get(0)?;
                     Ok(PlayerIdentity {
@@ -319,6 +326,7 @@ impl WorldStore {
              WHERE player_id = ?2",
             params![token.fingerprint().as_slice(), player],
         )?;
+        transaction.execute("DELETE FROM pending_joins WHERE player_id = ?1", [&player])?;
         if let Some(envelope) = envelope {
             transaction.execute(SAVE_CHECKPOINT, [envelope])?;
         }

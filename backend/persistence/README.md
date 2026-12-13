@@ -14,13 +14,22 @@ on the world's authoritative worker. On open, it validates the stored
 `SetPresence` before running the simulation.
 
 - **Network joins:** call `join` with `JoinCredential::Resume` or
-  `JoinCredential::Guest`. Missing, unknown, expired and consumed credentials
+  `JoinCredential::Guest`. Missing, unknown, expired unused, and retired credentials
   are rejected; never fall back to creating a player on a rejected join.
   Issue a guest credential only at an explicit guest enrollment boundary, not
-  from the join handler. It is valid for five minutes, stored as a fingerprint,
-  and consumed atomically with the new citizen and checkpoint. Guest sessions
+  from the join handler. It must be redeemed within five minutes. Redemption
+  atomically binds its fingerprint to the citizen and checkpoint. Guest sessions
   persist like any other session; a guest is not a verified account, and guest
   upgrades and production account verification are not implemented.
+- **Lost welcome:** build welcome and server-pushed views with
+  `session_snapshot`, not `citizen_view` or `household_view`. Only call the
+  confirming APIs with a token presented by the client. The previous resume or
+  bound guest credential stays usable for join only until the client
+  authenticates with the current token or presents it on a subsequent join.
+  Retrying with the previous credential replaces the unconfirmed session token
+  for the same citizen, even across restart. Replace that citizen's connection
+  lease and discard messages and disconnects from superseded leases. Server-side
+  disconnect before confirmation does not retire the retry credential.
 - **Verified accounts:** the trusted account provider supplies the stable
   server-owned `PlayerId` to `create_verified_player` or `login_verified_player`.
   Do not expose these methods as wire operations or pass a client-supplied ID.
