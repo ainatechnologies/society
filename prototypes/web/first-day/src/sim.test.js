@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
-import { cafe, home, homeStart, isInside, isOnCarriageway, streetYaw } from './lane.ts';
+import { cafe, home, homeStart, isInside, isOnCarriageway, recoverPosition, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
 
 test('default street framing follows the carriageway, not the façades', () => {
@@ -41,6 +41,26 @@ test('legacy saves retain progress and enter the new map at a playable location'
     assert.equal(balance(view),1600);
     for(const [i,room] of [home,cafe].entries())
       assert.ok(['home','work','stroll'].every(activity=>isInside(room,citizens[i][activity])));
+  } finally { delete globalThis.localStorage; }
+});
+
+test('restored saves clear current colliders and world bounds without losing progress', () => {
+  const current = { ...create('Ayar', 'local').view(), heardFamily:true, relationships:{'cit-1':2} };
+  const wall = {x:home.door-1.2,z:home.z1+0.2};
+  const table = {x:6.18,z:-16.2};
+  const blocked = (x,z,r) => (x+r<home.door-home.opening && Math.abs(z-home.z1)<r+0.1)
+    || (Math.abs(x-table.x)<r+0.5 && Math.abs(z-table.z)<r+0.5);
+  const cases = [[wall,homeStart],[table,{x:cafe.door,z:cafe.z1-2.65}],
+    [{x:100,z:0},{x:-27,z:-4.5}],[{x:0,z:-4},{x:0,z:-4}]];
+  try {
+    for(const [position,expected] of cases) {
+      globalThis.localStorage = { getItem: name => name===key?JSON.stringify({...current,position}):null };
+      const view=load(point=>recoverPosition(point,blocked)).view();
+      assert.deepEqual(view.position,expected);
+      assert.equal(view.heardFamily,true);
+      assert.equal(view.relationships['cit-1'],2);
+      assert.equal(balance(view),1600);
+    }
   } finally { delete globalThis.localStorage; }
 });
 

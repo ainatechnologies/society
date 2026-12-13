@@ -114,7 +114,7 @@ function session(s: State) {
     },
   };
 }
-export function load() {
+export function load(restorePosition: (position:Point)=>Point = position=>position) {
   let raw = memory;
   if (!raw) {
     try { raw = localStorage.getItem(key); } catch { return null; }
@@ -131,6 +131,7 @@ export function load() {
       s.version=2;
       s.position={...homeStart};
     }
+    s.position=restorePosition(s.position);
     s.time += Math.min(24, Math.max(0, Date.now() - s.savedAt) * rate / 1000);
     return session(s);
   } catch { return null; }

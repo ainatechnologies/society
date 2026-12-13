@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { citizens, routine, type Point, type PlayerView } from './sim';
-import { cafe, home, isInside, noticeboard } from './lane.ts';
+import { cafe, home, isInside, laneBounds, noticeboard, playerRadius, recoverPosition } from './lane.ts';
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
@@ -161,11 +161,11 @@ export async function makeWorld(host:HTMLElement) {
   }
   function update(s:PlayerView,walk:Point,yaw:number,pitch:number,dt:number,talking:string|null) {
     const p={...s.position};
-    const r=0.25, speed=4.25;
-    const nextX=T.MathUtils.clamp(p.x+walk.x*dt*speed,-40,39);
-    const nextZ=T.MathUtils.clamp(p.z+walk.z*dt*speed,-22.43,19.5);
-    if(!blocked(nextX,p.z,r)) p.x=nextX;
-    if(!blocked(p.x,nextZ,r)) p.z=nextZ;
+    const speed=4.25;
+    const nextX=T.MathUtils.clamp(p.x+walk.x*dt*speed,laneBounds.x0,laneBounds.x1);
+    const nextZ=T.MathUtils.clamp(p.z+walk.z*dt*speed,laneBounds.z0,laneBounds.z1);
+    if(!blocked(nextX,p.z,playerRadius)) p.x=nextX;
+    if(!blocked(p.x,nextZ,playerRadius)) p.z=nextZ;
     const moving=p.x!==s.position.x||p.z!==s.position.z;
     if(moving) angle=Math.atan2(walk.x,walk.z);
     if(talking && people.has(talking)){
@@ -217,6 +217,7 @@ export async function makeWorld(host:HTMLElement) {
   }
   return {
     people, canReach, start, update,
+    restorePosition: (point:Point)=>recoverPosition(point,blocked),
     preview(now:number) {
       const wave=Math.sin(now*0.00014)*0.9;
       camera.position.set(-34+wave,1.9,-2.5+wave*0.35);

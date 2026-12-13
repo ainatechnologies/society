@@ -8,7 +8,7 @@ const keys = new Set<string>();
 const movement = ['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'];
 const coarsePointer = matchMedia('(pointer:coarse)');
 let usedTouch = false;
-let state = load();
+let state: ReturnType<typeof load> = null;
 let world: Awaited<ReturnType<typeof makeWorld>> | undefined;
 let open: string | null = null;
 let nearby: string | undefined;
@@ -226,6 +226,7 @@ function frame(now: number) {
 }
 try {
   world = await makeWorld(canvasWrap);
+  state = load(world.restorePosition);
   setQuality(!coarsePointer.matches);
   graphics.hidden=false;
   el<HTMLButtonElement>('begin').disabled=false;
