@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { balance, citizens, create, load, rng, routine } from './sim.ts';
+import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
+import { cafe, home, homeStart, isInside } from './lane.ts';
+
+test('legacy saves retain progress and enter the new map at a playable location', () => {
+  const old = { ...create('Ayar', 'local').view(), version:1, position:{x:7.8,z:-8.3}, heardFamily:true, relationships:{'cit-1':2} };
+  globalThis.localStorage = { getItem: name => name===key?JSON.stringify(old):null };
+  try {
+    const view=load().view();
+    assert.equal(view.version,2);
+    assert.deepEqual(view.position,homeStart);
+    assert.equal(view.heardFamily,true);
+    assert.equal(view.relationships['cit-1'],2);
+    assert.equal(balance(view),1600);
+    for(const [i,room] of [home,cafe].entries())
+      assert.ok(['home','work','stroll'].every(activity=>isInside(room,citizens[i][activity])));
+  } finally { delete globalThis.localStorage; }
+});
 
 test('commands validate funds and apply a balanced, once-per-day shift', () => {
   const s = create('Ayar', 'apprentice');

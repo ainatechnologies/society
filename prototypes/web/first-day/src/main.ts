@@ -1,24 +1,38 @@
 import './style.css';
 import { backgrounds, balance, bought, canWork, citizens, clock, create, day, goods, load, routine, formatMoney, worked, type Background, type Point } from './sim';
 import { makeWorld } from './world';
+import { cafe, defaultYaw, home, isInside, noticeboard as board } from './lane.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const board = { x: 5, z: -3.95 };
 const keys = new Set<string>();
 const movement = ['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'];
 const coarsePointer = matchMedia('(pointer:coarse)');
 let usedTouch = false;
 let state = load();
-let world: ReturnType<typeof makeWorld> | undefined;
+let world: Awaited<ReturnType<typeof makeWorld>> | undefined;
 let open: string | null = null;
 let nearby: string | undefined;
 let shiftEnds = 0;
 let toastEnds = 0;
 let x = 0, y = 0;
-let yaw = 0, pitch = 0.43;
+let yaw = defaultYaw, pitch = 0.29;
 let drag: { id:number; x:number; y:number } | undefined;
 let stickId: number | undefined;
 let last = 0, saving = 0;
+const graphics=el<HTMLButtonElement>('quality');
+let pickedQuality=false;
+function setQuality(enabled:boolean) {
+  const cinema=world?.setQuality(enabled) ?? false;
+  graphics.setAttribute('aria-pressed',String(cinema));
+  graphics.textContent=cinema?'Graphics · Cinematic':'Graphics · Standard';
+}
+graphics.onclick=()=>{
+  pickedQuality=true;
+  setQuality(graphics.getAttribute('aria-pressed')!=='true');
+};
+coarsePointer.addEventListener('change',()=>{
+  if(!pickedQuality&&world) setQuality(!coarsePointer.matches);
+});
 
 function begin() {
   if (!state || !world) return;
@@ -41,8 +55,8 @@ function hud() {
   if (!state) return;
   const s = state.view();
   const p = s.position;
-  el('district').textContent = p.x > 3.1 && p.x < 12 && p.z < -5.7 ? 'Canal Café'
-    : p.x > -12 && p.x < -4 && p.z > 5.2 ? 'Amsara’s home' : 'Copper Lane';
+  el('district').textContent = isInside(cafe,p) ? 'Canal Café'
+    : isInside(home,p) ? 'Amsara’s home' : 'Canal Lane';
   el('identity').textContent = s.name + ' · ' + backgrounds[s.background].label;
   el('clock').textContent = day(s.time) + ' / ' + clock(s.time);
   el('balance').textContent = formatMoney(balance(s));
@@ -74,9 +88,9 @@ function talk(id: string) {
   let line = '';
   if (id === 'cit-1') {
     line = s.completed ? 'You found your own feet today. Come in; there’s always a seat for you.'
-      : !s.heardFamily ? 'Up early, I see. Sairun at Canal Café needs help with the morning delivery. Take the door out to Copper Lane; the green café is across the street to the right.'
+      : !s.heardFamily ? 'Up early, I see. Sairun at Canal Café needs help with the morning delivery. Take the door out to Canal Lane; the café is past the workshop, along this side of the street.'
       : worked(s) && bought(s) ? 'Sairun sent word that you stayed to help. Tell me what you thought of your first day.'
-      : 'I’ll be here when you get back. Try the café across the street; there’s a noticeboard outside, too.';
+      : 'I’ll be here when you get back. Try the café down the lane; there’s a noticeboard outside, too.';
     if (!s.heardFamily) {
       const answer = (delta: number) => { sim.dispatch({type:'Talk',target:'cit-1',response:delta ? 'help' : 'wander'}); sim.save(); dismiss(); notify('Journal updated · Find work at Canal Café'); };
       options.push(['I’ll see if Sairun needs help.', () => answer(2)], ['I’d rather look around first.', () => answer(0)]);
@@ -187,7 +201,7 @@ function frame(now: number) {
       z:(inputY*Math.cos(yaw)-inputX*Math.sin(yaw))/magnitude,
     };
     const s = state.view();
-    const position = world.update(s, walk, yaw, pitch, dt, now, open);
+    const position = world.update(s, walk, yaw, pitch, dt, open);
     state.move(position);
     let nearestDistance = 2.45;
     nearby = undefined;
@@ -206,7 +220,10 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 try {
-  world = makeWorld(canvasWrap);
+  world = await makeWorld(canvasWrap);
+  setQuality(!coarsePointer.matches);
+  graphics.hidden=false;
+  el<HTMLButtonElement>('begin').disabled=false;
   if (state) begin();
   requestAnimationFrame(frame);
 } catch (error) {

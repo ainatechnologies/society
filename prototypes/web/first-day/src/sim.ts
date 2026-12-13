@@ -1,7 +1,9 @@
+import { cafe as cafeRoom, home, homeStart } from './lane.ts';
+
 export const backgrounds = {
-  local: { label: 'Old Quarter local', cash: 1600, outfit: 0x28736a },
-  newcomer: { label: 'New to the capital', cash: 2200, outfit: 0x4f66a1 },
-  apprentice: { label: 'Market apprentice', cash: 1200, outfit: 0xa65036 },
+  local: { label: 'Old Quarter local', cash: 1600 },
+  newcomer: { label: 'New to the capital', cash: 2200 },
+  apprentice: { label: 'Market apprentice', cash: 1200 },
 };
 export type Background = keyof typeof backgrounds;
 export type Point = { x: number; z: number };
@@ -10,7 +12,7 @@ type CitizenId = `cit-${number}`;
 type Kind = 'opening' | 'funding' | 'shift' | 'tea' | 'meal';
 type Entry = { id: `tx-${number}`; kind: Kind; from: AccountId; to: AccountId; paisa: number; tick: number };
 type State = {
-  version: 1; name: string; background: Background; time: number; savedAt: number;
+  version: 1 | 2; name: string; background: Background; time: number; savedAt: number;
   position: Point; heardFamily: boolean; completed: boolean; ledger: Entry[];
   relationships: Partial<Record<CitizenId, number>>;
 };
@@ -24,7 +26,6 @@ export type Command =
   | { type: 'CompleteShift' }
   | { type: 'BuyGroceries'; item: 'tea' }
   | { type: 'EatMeal'; item: 'meal' };
-const homeStart = { x: -7.2, z: 8.8 };
 export const key = 'society.first-day.v1';
 export const goods = { tea: 1000, meal: 1800 };
 const start = 8 + 10 / 60;
@@ -40,7 +41,7 @@ export function rng(seed: number) {
 }
 export function create(name: string, background: Background) {
   const s: State = {
-    version: 1, name: name.trim(), background, time: start, savedAt: Date.now(),
+    version: 2, name: name.trim(), background, time: start, savedAt: Date.now(),
     position: { ...homeStart }, heardFamily: false, completed: false,
     ledger: [], relationships: {},
   };
@@ -121,26 +122,30 @@ export function load() {
   if (!raw) return null;
   try {
     const s = JSON.parse(raw) as State;
-    if (s.version !== 1 || typeof s.name !== 'string' || !Object.hasOwn(backgrounds, s.background)
+    if ((s.version !== 1 && s.version !== 2) || typeof s.name !== 'string' || !Object.hasOwn(backgrounds, s.background)
       || !Number.isFinite(s.time) || s.time < start || !Number.isFinite(s.savedAt)
       || !Number.isFinite(s.position?.x) || !Number.isFinite(s.position?.z)
       || !s.ledger?.length || !s.ledger.every(e => Number.isSafeInteger(e.paisa) && e.paisa > 0 && Number.isSafeInteger(e.tick))
       || !s.relationships || typeof s.relationships !== 'object') return null;
+    if(s.version===1) {
+      s.version=2;
+      s.position={...homeStart};
+    }
     s.time += Math.min(24, Math.max(0, Date.now() - s.savedAt) * rate / 1000);
     return session(s);
   } catch { return null; }
 }
 
 export const citizens = [
-  { id:'cit-1', name:'Amsara', role:'Family', color:0xbc6e45, skin:0x996444, home:{x:-9.5,z:8.6}, work:{x:-9,z:8.6}, stroll:{x:-7.8,z:7},
+  { id:'cit-1', name:'Amsara', role:'Family', home:{x:home.door-1.49,z:home.z1-3.11}, work:{x:home.door-1.98,z:home.z1-2.71}, stroll:{x:home.door-2.1,z:home.z1-1.71},
     breaks:[9,12,15], line:'A home feels bigger when someone comes back with a story.' },
-  { id:'cit-2', name:'Sairun', role:'Canal Café owner', color:0x286961, skin:0xb07950, home:{x:6.5,z:-8.4}, work:{x:7.8,z:-8.3}, stroll:{x:6.8,z:-7.2},
+  { id:'cit-2', name:'Sairun', role:'Canal Café owner', home:{x:cafeRoom.door-0.86,z:cafeRoom.z1-3.15}, work:{x:cafeRoom.door+0.33,z:cafeRoom.z1-3.02}, stroll:{x:cafeRoom.door+0.45,z:cafeRoom.z1-2.24},
     breaks:[8,13,18], line:'The first kettle is always the best. After that, the whole lane wants a cup.' },
-  { id:'cit-3', name:'Biraq', role:'Textile merchant', color:0x53618b, skin:0xad774e, home:{x:-13,z:-2.2}, work:{x:-4,z:-2.3}, stroll:{x:3,z:-2.3},
+  { id:'cit-3', name:'Biraq', role:'Textile merchant', home:{x:-23,z:-8.1}, work:{x:-9,z:-8.1}, stroll:{x:2,z:-8.1},
     breaks:[9,11,17], line:'The indigo cloth came in this morning. Give the dust a minute to settle before you look.' },
-  { id:'cit-4', name:'Nurek', role:'Delivery rider', color:0xc57c40, skin:0x9b613f, home:{x:14,z:2.4}, work:{x:4.5,z:2.4}, stroll:{x:-8,z:2.4},
+  { id:'cit-4', name:'Nurek', role:'Delivery rider', home:{x:23,z:5.25}, work:{x:4.5,z:5.25}, stroll:{x:-20,z:5.25},
     breaks:[9,12,16], line:'I count my deliveries by the shade. One more before the sun hits the other wall.' },
-  { id:'cit-5', name:'Hamren', role:'Retired gardener', color:0x78854f, skin:0xbb875d, home:{x:-14,z:2.4}, work:{x:-1.7,z:2.6}, stroll:{x:8.5,z:2.5},
+  { id:'cit-5', name:'Hamren', role:'Retired gardener', home:{x:-34,z:-10.4}, work:{x:-1.7,z:-10.4}, stroll:{x:15,z:-10.4},
     breaks:[9,11,17], line:'The lane used to flood every monsoon. Now the young trees drink their share.' },
 ] as const;
 export type Citizen = typeof citizens[number];

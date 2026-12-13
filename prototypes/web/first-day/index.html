@@ -17,6 +17,7 @@
 <aside id="objective" class="plate" hidden><small>FIRST DAY JOURNAL</small><strong id="goal"></strong><span id="bond"></span></aside>
 <div id="toast" role="status" hidden></div>
 <div id="help" hidden><kbd>WASD</kbd> Move <kbd>Drag</kbd> Look <kbd>E</kbd> Interact</div>
+<button id="quality" type="button" aria-label="Cinematic graphics" aria-pressed="false" hidden></button>
 <button id="prompt" hidden></button>
 <div id="touch" hidden><div id="stick" aria-label="Movement joystick"><div id="knob"></div></div></div>
 <div id="intro" class="overlay">
@@ -30,7 +31,7 @@
       <input id="name" name="name" maxlength="24" required placeholder="e.g. Ayar" autocomplete="off">
       <label for="background">YOUR BACKGROUND</label>
       <select id="background" name="background"><option value="local">Old Quarter local</option><option value="newcomer">New to the capital</option><option value="apprentice">Market apprentice</option></select>
-      <button class="primary" type="submit">Begin your day <span>→</span></button>
+      <button class="primary" id="begin" type="submit" disabled>Begin your day <span>→</span></button>
     </form>
     <div class="intro-footer"><span>01 / A SMALL PROTOTYPE</span><span>✦</span></div>
   </main>
