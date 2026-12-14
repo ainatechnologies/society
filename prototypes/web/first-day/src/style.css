@@ -43,6 +43,10 @@ kbd:first-child{margin-left:0}
 #toast{bottom:21%;font-size:13px;border-color:#fac373;color:var(--gold);pointer-events:none}
 .dialogue-overlay{background:#0a211c69;align-items:end;justify-items:center;padding-bottom:max(30px,env(safe-area-inset-bottom))}
 .dialogue-card{width:min(100%,530px);max-width:none;padding:22px 25px}
+@media(min-width:1000px){
+ .dialogue-overlay{justify-items:end}
+ .dialogue-card{width:min(30vw,420px)}
+}
 .dialogue-head{display:flex;justify-content:space-between;align-items:start;gap:12px}
 .dialogue-head h2{font-size:38px}
 #close{border:1px solid var(--border);background:none;color:var(--paper);font-size:25px;width:42px;height:42px}

@@ -5,6 +5,15 @@ import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
 import { cafe, cafeCounterOffset, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
+import { dialogueFraming } from './dialogue-camera.ts';
+
+test('dialogue framing aims between the actors with room to shoot from either side', () => {
+  const {center,positions}=dialogueFraming({x:1,z:2},{x:3,z:2},0);
+  assert.deepEqual(center,{x:2,z:2});
+  assert.equal(positions[0].z,5.65);
+  assert.equal(positions[1].z,-1.65);
+  assert.ok(positions.every(p=>Math.abs(Math.hypot(p.x-center.x,p.z-center.z)-3.65)<1e-9));
+});
 
 test('default street framing follows the carriageway, not the façades', () => {
   assert.ok(!isOnCarriageway(homeStart));

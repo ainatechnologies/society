@@ -4,6 +4,7 @@ import { cafe, cafeCounterOffset, cafeDoorways, cafeOrigin, home, isInside, lane
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
+import { dialogueFraming } from './dialogue-camera';
 
 const boxGeo=new T.BoxGeometry(1,1,1);
 const wood=finish(new T.MeshStandardMaterial({color:0x78533a,roughness:0.91}),'wood');
@@ -281,7 +282,7 @@ export async function makeWorld(host:HTMLElement) {
     return {c,p,actor,angle:0};
   });
   const player=person(null,1,0);scene.add(player.group);player.group.visible=false;
-  const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3();
+  const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3(), candidate=new T.Vector3();
   const sightline=new T.Ray(), propHit=new T.Vector3();
   let angle=0, cameraReady=false, previousRoom=0;
   function ground(p:Point) {
@@ -355,19 +356,11 @@ export async function makeWorld(host:HTMLElement) {
     target.set(p.x,1.20+ground(p),p.z);
     const len=inside?2.85:4.15;
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+ground(p)+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
-    if(speaker){
-      const a=Math.atan2(p.x-speaker.x,p.z-speaker.z)+0.52;
-      target.set(speaker.x,1.32+ground(speaker),speaker.z);
-      desired.set(speaker.x+Math.sin(a)*1.78,1.66+ground(speaker),speaker.z+Math.cos(a)*1.78);
-      if(inside===cafe && (desired.x>cafe.x1-0.35||desired.z>cafe.z1-0.35)){
-        desired.x=speaker.x-1.45;
-        desired.z=speaker.z-0.8;
-      }
-    }
-    if(inside){
-      desired.x=T.MathUtils.clamp(desired.x,inside.x0+0.24,inside.x1-0.24);
-      desired.z=T.MathUtils.clamp(desired.z,inside.z0+0.24,inside.z1-0.24);
-      desired.y=Math.min(inside.ceiling-0.19,desired.y);
+    function clampToRoom(at:T.Vector3) {
+      if(!inside) return;
+      at.x=T.MathUtils.clamp(at.x,inside.x0+0.24,inside.x1-0.24);
+      at.z=T.MathUtils.clamp(at.z,inside.z0+0.24,inside.z1-0.24);
+      at.y=Math.min(inside.ceiling-0.19,at.y);
     }
     function cameraClearance(at:T.Vector3) {
       let clearance=propClearance(at,room===2?cafeObstructions:obstructionBounds);
@@ -379,7 +372,24 @@ export async function makeWorld(host:HTMLElement) {
       }
       return clearance;
     }
-    desired.lerp(target,1-cameraClearance(desired));
+    if(speaker){
+      const {center,positions}=dialogueFraming(p,speaker,yaw);
+      const floor=(ground(p)+ground(speaker))/2;
+      target.set(center.x,1.21+floor,center.z);
+      let best=-Infinity;
+      for(const position of positions){
+        candidate.set(position.x,1.68+floor,position.z);
+        clampToRoom(candidate);
+        candidate.lerp(target,1-cameraClearance(candidate));
+        const dx=candidate.x-center.x,dz=candidate.z-center.z;
+        const separation=Math.abs(dx*(p.z-speaker.z)-dz*(p.x-speaker.x));
+        const score=Math.hypot(dx,dz)+separation*0.25;
+        if(score>best){best=score;desired.copy(candidate);}
+      }
+    } else {
+      clampToRoom(desired);
+      desired.lerp(target,1-cameraClearance(desired));
+    }
     if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
     else camera.position.copy(desired);
     camera.position.lerp(target,1-cameraClearance(camera.position));
