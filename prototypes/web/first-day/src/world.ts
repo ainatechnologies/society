@@ -4,7 +4,7 @@ import { cafe, cafeCounterOffset, cafeDoorways, cafeOrigin, home, isInside, lane
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
-import { dialogueFraming } from './dialogue-camera';
+import { dialogueFraming, dialogueSightline } from './dialogue-camera';
 
 const boxGeo=new T.BoxGeometry(1,1,1);
 const wood=finish(new T.MeshStandardMaterial({color:0x78533a,roughness:0.91}),'wood');
@@ -72,6 +72,7 @@ export async function makeWorld(host:HTMLElement) {
   const homeArt=homeSource.scene.getObjectByName(T.PropertyBinding.sanitizeNodeName(facade))!;
   outdoors.add(homeArt);
   lightMeshes(homeArt);
+  const homeSightline=dialogueSightline([homeArt]);
   const {x0,x1,z0,z1,door,opening,ceiling}=home;
   wall(x0-0.23,x0+0.09,z0,z1,0,ceiling);
   wall(x1-0.09,x1+0.23,z0,z1,0,ceiling);
@@ -234,6 +235,7 @@ export async function makeWorld(host:HTMLElement) {
   cafeArt.scene.position.set(cafeOrigin.x,0.16,cafeOrigin.z);
   cafeArt.scene.updateWorldMatrix(true,true);
   lightMeshes(cafeArt.scene);
+  const cafeSightline=dialogueSightline(cafeArt.scene.children.filter(node=>/^(Cafe_Wall|Cafe_Ceiling|Door_)/.test(node.name)));
   grade(cafeArt.scene,{Mat_Cafe_Plaster:0xb7a796,Mat_Cafe_DoorWood:0xa99e91,Mat_Cafe_TableWood:0x9e8a77,
     Mat_Cafe_ChairWood:0xaaa093,Mat_Dusk_Asphalt:0x879cbb});
   cafeArt.scene.visible=false;
@@ -283,8 +285,10 @@ export async function makeWorld(host:HTMLElement) {
   });
   const player=person(null,1,0);scene.add(player.group);player.group.visible=false;
   const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3(), candidate=new T.Vector3();
+  const dialogueTarget=new T.Vector3(), dialogueEye=new T.Vector3(), actorEye=new T.Vector3();
   const sightline=new T.Ray(), propHit=new T.Vector3();
   let angle=0, cameraReady=false, previousRoom=0;
+  let previousSpeaker:Point|undefined;
   function ground(p:Point) {
     if(isInside(home,p)) return 0.1;
     if(isInside(cafe,p)) return 0.16;
@@ -310,7 +314,7 @@ export async function makeWorld(host:HTMLElement) {
     player.group.visible=true;
     player.animate(s.position.x,ground(s.position),s.position.z,0,0,0.016);
     for(const npc of others) Object.assign(npc.p,routine(npc.c,s.time).target);
-    angle=0;cameraReady=false;
+    angle=0;cameraReady=false;previousSpeaker=undefined;
   }
   function propClearance(at:T.Vector3,bounds:T.Box3[]) {
     const distance=sightline.direction.subVectors(at,target).length();
@@ -373,26 +377,47 @@ export async function makeWorld(host:HTMLElement) {
       return clearance;
     }
     if(speaker){
-      const {center,positions}=dialogueFraming(p,speaker,yaw);
-      const floor=(ground(p)+ground(speaker))/2;
-      target.set(center.x,1.21+floor,center.z);
-      let best=-Infinity;
-      for(const position of positions){
-        candidate.set(position.x,1.68+floor,position.z);
-        clampToRoom(candidate);
-        candidate.lerp(target,1-cameraClearance(candidate));
-        const dx=candidate.x-center.x,dz=candidate.z-center.z;
-        const separation=Math.abs(dx*(p.z-speaker.z)-dz*(p.x-speaker.x));
-        const score=Math.hypot(dx,dz)+separation*0.25;
-        if(score>best){best=score;desired.copy(candidate);}
+      if(speaker!==previousSpeaker||room!==previousRoom){
+        const {center,positions}=dialogueFraming(p,speaker,yaw);
+        const floor=(ground(p)+ground(speaker))/2;
+        const artClearance=room===2?cafeSightline:homeSightline;
+        const constrain=(at:T.Vector3)=>{
+          clampToRoom(at);
+          if(!inside){
+            at.x=T.MathUtils.clamp(at.x,laneBounds.x0,laneBounds.x1);
+            at.z=T.MathUtils.clamp(at.z,laneBounds.z0,laneBounds.z1);
+          }
+        };
+        target.set(center.x,1.21+floor,center.z);
+        constrain(target);
+        let best=-Infinity;
+        for(const position of positions){
+          candidate.set(position.x,1.68+floor,position.z);
+          constrain(candidate);
+          const clearance=Math.min(cameraClearance(candidate),artClearance(target,candidate,0.25));
+          candidate.lerp(target,1-clearance);
+          let visible=0;
+          for(const actor of [p,speaker]){
+            actorEye.set(actor.x,1.5+ground(actor),actor.z);
+            if(artClearance(actorEye,candidate)===1) visible++;
+          }
+          const dx=candidate.x-target.x,dz=candidate.z-target.z;
+          const separation=Math.abs(dx*(p.z-speaker.z)-dz*(p.x-speaker.x));
+          const score=visible*10+Math.hypot(dx,dz)+separation*0.25;
+          if(score>best){best=score;dialogueEye.copy(candidate);}
+        }
+        dialogueTarget.copy(target);
       }
+      target.copy(dialogueTarget);
+      camera.position.copy(dialogueEye);
     } else {
       clampToRoom(desired);
       desired.lerp(target,1-cameraClearance(desired));
+      if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
+      else camera.position.copy(desired);
+      camera.position.lerp(target,1-cameraClearance(camera.position));
     }
-    if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
-    else camera.position.copy(desired);
-    camera.position.lerp(target,1-cameraClearance(camera.position));
+    previousSpeaker=speaker;
     cameraReady=true;previousRoom=room;camera.lookAt(target);
     return p;
   }

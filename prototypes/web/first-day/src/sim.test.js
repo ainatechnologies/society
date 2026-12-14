@@ -5,7 +5,7 @@ import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
 import { cafe, cafeCounterOffset, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
-import { dialogueFraming } from './dialogue-camera.ts';
+import { dialogueFraming, dialogueSightline } from './dialogue-camera.ts';
 
 test('dialogue framing aims between the actors with room to shoot from either side', () => {
   const {center,positions}=dialogueFraming({x:1,z:2},{x:3,z:2},0);
@@ -13,6 +13,37 @@ test('dialogue framing aims between the actors with room to shoot from either si
   assert.equal(positions[0].z,5.65);
   assert.equal(positions[1].z,-1.65);
   assert.ok(positions.every(p=>Math.abs(Math.hypot(p.x-center.x,p.z-center.z)-3.65)<1e-9));
+});
+
+test('the home render wall blocks a fresh-spawn dialogue angle inside the gameplay bounds', () => {
+  const file=readFileSync(new URL('../../../../assets/exports/environments/nahrabad_k4_master.glb',import.meta.url));
+  const end=20+file.readUInt32LE(12);
+  const gltf=JSON.parse(file.subarray(20,end));
+  const facade=gltf.nodes.find(node=>node.name==='bldg_home_01.001');
+  const panel=facade.children.map(i=>gltf.nodes[i]).find(node=>node.name==='bldg_home_01_concrete.001');
+  const primitive=gltf.meshes[panel.mesh].primitives[0];
+  const read=(index,ArrayType,components)=>{
+    const accessor=gltf.accessors[index], view=gltf.bufferViews[accessor.bufferView];
+    const start=end+8+(view.byteOffset??0)+(accessor.byteOffset??0);
+    const bytes=file.subarray(start,start+accessor.count*components*ArrayType.BYTES_PER_ELEMENT);
+    return new ArrayType(Uint8Array.from(bytes).buffer);
+  };
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.BufferAttribute(read(primitive.attributes.POSITION,Float32Array,3),3));
+  geometry.setIndex(new T.BufferAttribute(read(primitive.indices,Uint16Array,1),1));
+  const wall=new T.Mesh(geometry);
+  wall.position.fromArray(facade.translation);
+  const trace=dialogueSightline([wall]);
+  const {center,positions}=dialogueFraming(homeStart,citizens[0].home,Math.PI);
+  const target=new T.Vector3(center.x,1.31,center.z);
+  const blocked=new T.Vector3(positions[4].x,1.78,positions[4].z);
+  assert.ok(isInside(home,blocked));
+  const clearance=trace(target,blocked,0.25);
+  assert.ok(clearance>0&&clearance<0.9);
+  assert.equal(trace(target,blocked.clone().lerp(target,1-clearance)),1);
+  const clear=new T.Vector3(positions[8].x,1.78,positions[8].z);
+  assert.ok(isInside(home,clear));
+  assert.equal(trace(target,clear),1);
 });
 
 test('the café scan ships with embedded skin detail at rig scale', () => {
