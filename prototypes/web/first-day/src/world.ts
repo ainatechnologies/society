@@ -263,7 +263,7 @@ export async function makeWorld(host:HTMLElement) {
     pool.shadow.bias=-0.001;
     cafeArt.scene.add(pool,pool.target);
   }
-  for(const [x,y,z,strength,color] of [[0,1.85,-0.6,4,0xffba88],[0.65,2.1,-3.45,8,0x7098ff],
+  for(const [x,y,z,strength,color] of [[0,1.85,-0.6,4,0xffba88],[-0.55,2.03,-2.03,10,0xffbe94],[0.65,2.1,-3.45,12,0x7098ff],
     [0.35,4,-13.8,18,0xffc98b],[2.45,3.8,-11.5,18,0xffb675]]){
     const light=new T.PointLight(color,strength,8,2);
     light.position.set(x,y,z);
@@ -357,7 +357,7 @@ export async function makeWorld(host:HTMLElement) {
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+ground(p)+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
     if(speaker){
       const a=Math.atan2(p.x-speaker.x,p.z-speaker.z)+0.52;
-      target.set(speaker.x,1.57+ground(speaker),speaker.z);
+      target.set(speaker.x,1.32+ground(speaker),speaker.z);
       desired.set(speaker.x+Math.sin(a)*1.78,1.66+ground(speaker),speaker.z+Math.cos(a)*1.78);
       if(inside===cafe && (desired.x>cafe.x1-0.35||desired.z>cafe.z1-0.35)){
         desired.x=speaker.x-1.45;
