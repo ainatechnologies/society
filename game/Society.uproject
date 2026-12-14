@@ -1,0 +1,14 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "SOCIETY third-person client",
+  "Modules": [
+    { "Name": "Society", "Type": "Runtime", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "ControlRig", "Enabled": true },
+    { "Name": "FullBodyIK", "Enabled": true }
+  ]
+}
