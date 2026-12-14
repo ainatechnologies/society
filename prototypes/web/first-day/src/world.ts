@@ -190,11 +190,18 @@ export async function makeWorld(host:HTMLElement) {
     if(/road_main|sidewalk|_floor|plinth/.test(node.name)) floorBounds.push(bounds);
     else addBounds(bounds,exteriorSolids);
   }
+  const authoredRickshaw=new T.Box3();
   for(const node of street.scene.children){
     if(node.name.endsWith('_Trunk')){
       const trunk=node.getWorldPosition(new T.Vector3());
       const bounds=boundsOf(node);
       wall(trunk.x-0.29,trunk.x+0.29,trunk.z-0.29,trunk.z+0.29,0,bounds.max.y,exteriorSolids);
+      obstructionBounds.push(bounds);
+    } else if(node.name.startsWith('Hero_AutoRickshaw_')){
+      authoredRickshaw.union(boundsOf(node));
+    } else if(node.name.startsWith('Parked_Vehicle_')){
+      const bounds=boundsOf(node);
+      addBounds(bounds,exteriorSolids);
       obstructionBounds.push(bounds);
     } else if(/_Canopy$|^UtilityPole_|^CafeFront_AwningPost_|^Sidewalk_TableTop_|^Cafe_Counter$/.test(node.name)){
       const bounds=boundsOf(node);
@@ -204,6 +211,10 @@ export async function makeWorld(host:HTMLElement) {
         addBounds(bounds,exteriorSolids);
       }
     }
+  }
+  if(!authoredRickshaw.isEmpty()){
+    addBounds(authoredRickshaw,exteriorSolids);
+    obstructionBounds.push(authoredRickshaw);
   }
   lightMeshes(street.scene);
   outdoors.add(street.scene);
