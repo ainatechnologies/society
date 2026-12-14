@@ -23,6 +23,10 @@ int main()
     static_assert(Run.ArmLength == 425.0f && Run.FieldOfView == 90.0f);
     static_assert(CameraTargets(-1.0f).ArmLength == Idle.ArmLength);
     static_assert(CameraTargets(RunSpeed * 2.0f).FieldOfView == Run.FieldOfView);
+    static_assert(ObstructedCameraOffset(350.0f) == 0.0f);
+    static_assert(ObstructedCameraOffset(82.5f) == 0.5f);
+    static_assert(ObstructedCameraOffset(25.0f) == 1.0f);
+    static_assert(ObstructedCameraOffset(-20.0f) == 1.0f);
 
     static_assert(!CanRecenter(LookGraceSeconds - 0.01f, true, 0.0f, 0.0f));
     static_assert(CanRecenter(LookGraceSeconds, true, 0.0f, 0.0f));

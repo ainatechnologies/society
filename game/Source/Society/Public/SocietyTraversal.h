@@ -27,6 +27,12 @@ namespace SocietyTraversal
         return {350.0f + 75.0f * Eased, 82.0f + 8.0f * Eased};
     }
 
+    constexpr float ObstructedCameraOffset(float RearClearance)
+    {
+        const float Alpha = std::clamp((140.0f - RearClearance) / 115.0f, 0.0f, 1.0f);
+        return Alpha * Alpha * (3.0f - 2.0f * Alpha);
+    }
+
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)
     {
         const bool bIdle = Forward * Forward + Right * Right <= 0.001f * 0.001f;

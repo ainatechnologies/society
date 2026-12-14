@@ -20,6 +20,7 @@ class SOCIETY_API ASocietyCharacter : public ACharacter
 public:
     ASocietyCharacter();
     virtual void Tick(float DeltaSeconds) override;
+    virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
     virtual void PawnClientRestart() override;
     virtual void UnPossessed() override;
     virtual void FellOutOfWorld(const UDamageType& DamageType) override;

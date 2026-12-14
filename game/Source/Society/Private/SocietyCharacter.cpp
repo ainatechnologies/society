@@ -114,6 +114,42 @@ ASocietyCharacter::ASocietyCharacter()
     AddPart(TEXT("RightArm"), RightShoulder, Cube.Object, FVector(0.0, 0.0, -22.0), FVector(0.12, 0.12, 0.47));
 }
 
+void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+    Super::CalcCamera(DeltaTime, OutResult);
+    if (!Camera->IsActive() || !CameraArm->IsCollisionFixApplied())
+    {
+        return;
+    }
+
+    const FRotationMatrix YawBasis(FRotator(0.0, OutResult.Rotation.Yaw, 0.0));
+    const FVector Forward = YawBasis.GetUnitAxis(EAxis::X);
+    const float RearClearance = FVector::DotProduct(GetActorLocation() - OutResult.Location, Forward);
+    const float Alpha = SocietyTraversal::ObstructedCameraOffset(RearClearance);
+    if (Alpha <= 0.0f)
+    {
+        return;
+    }
+
+    const FVector ArmOrigin = CameraArm->GetComponentLocation() + CameraArm->TargetOffset;
+    const FVector ShoulderView = OutResult.Location
+        + (Forward * 18.0 + YawBasis.GetUnitAxis(EAxis::Y) * 66.0 + FVector::UpVector * 78.0) * Alpha;
+    FHitResult Hit;
+    if (GetWorld()->SweepSingleByChannel(Hit, ArmOrigin, ShoulderView, FQuat::Identity,
+        CameraArm->ProbeChannel, FCollisionShape::MakeSphere(CameraArm->ProbeSize),
+        FCollisionQueryParams(SCENE_QUERY_STAT(ObstructedTraversalCamera), false, this)))
+    {
+        if (!Hit.bStartPenetrating)
+        {
+            OutResult.Location = Hit.Location;
+        }
+    }
+    else
+    {
+        OutResult.Location = ShoulderView;
+    }
+}
+
 void ASocietyCharacter::FellOutOfWorld(const UDamageType& DamageType)
 {
     if (APlayerController* Player = Cast<APlayerController>(GetController()))
