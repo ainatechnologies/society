@@ -235,7 +235,8 @@ export async function makeWorld(host:HTMLElement) {
   cafeArt.scene.position.set(cafeOrigin.x,0.16,cafeOrigin.z);
   cafeArt.scene.updateWorldMatrix(true,true);
   lightMeshes(cafeArt.scene);
-  const cafeSightline=dialogueSightline(cafeArt.scene.children.filter(node=>/^(Cafe_Wall|Cafe_Ceiling|Door_)/.test(node.name)));
+  const isDoorLeaf=(node:T.Object3D)=>/^Door_.*_DoorLeaf_/.test(node.name);
+  const cafeSightline=dialogueSightline(cafeArt.scene.children.filter(node=>/^(Cafe_Wall|Cafe_Ceiling|Door_)/.test(node.name)),isDoorLeaf);
   grade(cafeArt.scene,{Mat_Cafe_Plaster:0xb7a796,Mat_Cafe_DoorWood:0xa99e91,Mat_Cafe_TableWood:0x9e8a77,
     Mat_Cafe_ChairWood:0xaaa093,Mat_Dusk_Asphalt:0x879cbb});
   cafeArt.scene.visible=false;
@@ -251,7 +252,7 @@ export async function makeWorld(host:HTMLElement) {
   wall(cafe.x0,cafe.x1,cafe.z0-0.18,cafe.z0,0,cafe.ceiling);
   for(const node of cafeArt.scene.children){
     const bounds=boundsOf(node);
-    if(/^Door_.*_DoorLeaf_/.test(node.name)) cafeObstructions.push(bounds);
+    if(isDoorLeaf(node)) cafeObstructions.push(bounds);
     else if(/^(HeroTable_Top|HeroChair_.*_Seat|BgTable_Top_|BgChair_.*_Seat)/.test(node.name)){
       bounds.min.y=0;
       addBounds(bounds,interiorSolids);

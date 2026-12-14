@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
-import { cafe, cafeCounterOffset, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
+import { cafe, cafeCounterOffset, cafeDoorways, cafeOrigin, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
 import { dialogueFraming, dialogueSightline } from './dialogue-camera.ts';
 
@@ -44,6 +44,34 @@ test('the home render wall blocks a fresh-spawn dialogue angle inside the gamepl
   const clear=new T.Vector3(positions[8].x,1.78,positions[8].z);
   assert.ok(isInside(home,clear));
   assert.equal(trace(target,clear),1);
+});
+
+test('a dialogue target inside an open café door leaf does not collapse the shot', () => {
+  const glb=readFileSync(new URL('../../../../assets/blender/nahrabad_cafe_dusk.glb',import.meta.url));
+  const gltf=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  const leaf=gltf.nodes.find(node=>node.name==='Door_Left_DoorLeaf_-1');
+  const primitive=gltf.meshes[leaf.mesh].primitives[0];
+  const {min,max}=gltf.accessors[primitive.attributes.POSITION];
+  const panel=new T.Mesh(new T.BoxGeometry(...max.map((value,i)=>value-min[i])));
+  panel.position.fromArray(leaf.translation);
+  panel.quaternion.fromArray(leaf.rotation);
+  const room=new T.Group();
+  room.rotation.y=Math.PI;
+  room.position.set(cafeOrigin.x,0.16,cafeOrigin.z);
+  room.add(panel);
+  const player={x:-7.055,z:-8.695};
+  const {center,positions}=dialogueFraming(player,citizens[1].home,Math.PI);
+  const target=new T.Vector3(center.x,1.37,center.z);
+  const candidates=positions.map(p=>new T.Vector3(
+    T.MathUtils.clamp(p.x,cafe.x0+0.24,cafe.x1-0.24),1.84,
+    T.MathUtils.clamp(p.z,cafe.z0+0.24,cafe.z1-0.24),
+  ));
+  const trace=dialogueSightline([room],mesh=>mesh===panel);
+  assert.ok(isInside(cafe,player));
+  assert.ok(candidates.every(at=>trace(target,at,0.25)===1));
+  const beforeLeaf=panel.localToWorld(new T.Vector3(0,0,-1));
+  const pastLeaf=panel.localToWorld(new T.Vector3(0,0,1));
+  assert.ok(trace(beforeLeaf,pastLeaf,0.25)<1);
 });
 
 test('the café scan ships with embedded skin detail at rig scale', () => {

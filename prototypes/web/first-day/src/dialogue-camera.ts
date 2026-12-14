@@ -15,9 +15,10 @@ export function dialogueFraming(player:Point, speaker:Point, yaw:number) {
   return {center,positions};
 }
 
-export function dialogueSightline(roots:T.Object3D[]) {
+export function dialogueSightline(roots:T.Object3D[],ignoreContaining=(mesh:T.Mesh)=>false) {
   const opaque=new T.MeshBasicMaterial({side:T.DoubleSide});
   const meshes:T.Mesh[]=[];
+  const containingBounds=new Map<T.Object3D,{bounds:T.Box3; inverse:T.Matrix4}>();
   for(const root of roots){
     root.updateWorldMatrix(true,true);
     root.traverse(node=>{
@@ -25,9 +26,13 @@ export function dialogueSightline(roots:T.Object3D[]) {
       const mesh=new T.Mesh(node.geometry,opaque);
       mesh.matrixWorld.copy(node.matrixWorld);
       meshes.push(mesh);
+      if(ignoreContaining(node)){
+        if(!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        if(mesh.geometry.boundingBox) containingBounds.set(mesh,{bounds:mesh.geometry.boundingBox,inverse:mesh.matrixWorld.clone().invert()});
+      }
     });
   }
-  const ray=new T.Raycaster(), hits:T.Intersection[]=[];
+  const ray=new T.Raycaster(), hits:T.Intersection[]=[], localOrigin=new T.Vector3();
   return (from:T.Vector3,to:T.Vector3,padding=0)=>{
     const direction=ray.ray.direction.subVectors(to,from);
     const distance=direction.length();
@@ -37,6 +42,10 @@ export function dialogueSightline(roots:T.Object3D[]) {
     ray.far=distance;
     hits.length=0;
     ray.intersectObjects(meshes,false,hits);
-    return hits.length?Math.max(0,hits[0].distance-padding)/distance:1;
+    const hit=hits.find(({object})=>{
+      const volume=containingBounds.get(object);
+      return !volume||!volume.bounds.containsPoint(localOrigin.copy(from).applyMatrix4(volume.inverse));
+    });
+    return hit?Math.max(0,hit.distance-padding)/distance:1;
   };
 }
