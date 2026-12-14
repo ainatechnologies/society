@@ -73,18 +73,23 @@ $project = (Resolve-Path .\game\Society.uproject).Path
 & "$ue\Engine\Build\BatchFiles\Build.bat" SocietyEditor Win64 Development "-Project=$project" -WaitMutex
 & "$ue\Engine\Build\BatchFiles\Build.bat" Society Win64 Development "-Project=$project" -WaitMutex
 
-# Play the generated traversal street standalone, using the editor executable.
-& "$ue\Engine\Binaries\Win64\UnrealEditor.exe" $project /Engine/Maps/Entry -game -log -windowed -ResX=1280 -ResY=720
+# Play Chawk Street standalone, using the editor executable.
+& "$ue\Engine\Binaries\Win64\UnrealEditor.exe" $project /Game/Nahrabad/ChawkStreet -game -dx12 -log -windowed -ResX=1280 -ResY=720
 
 # Build a self-contained Win64 Development package.
 $archive = Join-Path (Resolve-Path .\game).Path 'Saved\Packages'
-& "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -targetplatform=Win64 -clientconfig=Development -build -cook -map=/Engine/Maps/Entry -stage -pak -package -archive "-archivedirectory=$archive" -unattended -utf8output
+& "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -targetplatform=Win64 -clientconfig=Development -build -cook '-map=/Game/Nahrabad/ChawkStreet+/Engine/Maps/Entry' -stage -pak -package -archive "-archivedirectory=$archive" -unattended -utf8output
 & "$archive\Windows\Society.exe" -dx12 -log -windowed -ResX=1280 -ResY=720
 ```
 
-The startup map is the engine's empty Entry map. The native game mode places a test street with steps, a
-ramp, and an archway at runtime, so no binary level or third-party art asset is required. The avatar uses a
-primitive proxy with speed-blended limb motion; production character art and skeletal animations are separate.
+The default map is Chawk Street, imported with Interchange from the owner's CC0-Original-SOCIETY
+`nahrabad_k4_master.glb`. The import uses centimeters, adds blocking collision to street geometry,
+and uses a low warm sun, sky atmosphere, and volumetric fog. On Windows the map targets D3D12 and
+Shader Model 6 for Nanite and Lumen. Pull Git LFS content before building.
+
+The stand-in hero is UE 5.9's Manny and the template's unarmed locomotion animation blueprint.
+The original generated test street is still available by passing `/Engine/Maps/Entry` on launch.
+It has steps, a ramp, and an archway; a primitive avatar remains available if Manny's assets are absent.
 
 | Action | Keyboard/mouse | Gamepad |
 | --- | --- | --- |

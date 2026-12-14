@@ -1,10 +1,13 @@
 #include "SocietyCharacter.h"
 #include "SocietyTraversal.h"
 
+#include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -64,6 +67,19 @@ ASocietyCharacter::ASocietyCharacter()
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
     Camera->SetupAttachment(CameraArm, USpringArmComponent::SocketName);
     Camera->SetFieldOfView(IdleCamera.FieldOfView);
+
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Manny(
+        TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+    static ConstructorHelpers::FClassFinder<UAnimInstance> Locomotion(
+        TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
+    if (Manny.Succeeded() && Locomotion.Succeeded())
+    {
+        GetMesh()->SetSkeletalMeshAsset(Manny.Object);
+        GetMesh()->SetRelativeLocation(FVector(0.0, 0.0, -GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+        GetMesh()->SetRelativeRotation(FRotator(0.0, -90.0, 0.0));
+        GetMesh()->SetAnimInstanceClass(Locomotion.Class);
+        return;
+    }
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -296,7 +312,10 @@ void ASocietyCharacter::Tick(float DeltaSeconds)
     {
         UpdateCamera(DeltaSeconds, GroundSpeed);
     }
-    UpdateProxyGait(DeltaSeconds, GroundSpeed);
+    if (LeftHip)
+    {
+        UpdateProxyGait(DeltaSeconds, GroundSpeed);
+    }
 }
 
 void ASocietyCharacter::UpdateCamera(float DeltaSeconds, float GroundSpeed)
