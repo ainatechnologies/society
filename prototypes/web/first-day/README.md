@@ -10,9 +10,9 @@ npm run build
 npm run serve # http://localhost:4173
 ```
 
-Use WASD or the arrow keys to walk, drag to orbit, and press E or click the contextual prompt to interact. On touchscreens, use the joystick and the prompt. WebGL 2 is required. The build inlines code and CSS in `dist/index.html` and serves six GLBs and one HDR panorama alongside it on the same origin. No CDN, runtime service or service worker is used. Fetch the Git LFS assets before building.
+Use WASD or the arrow keys to walk, drag to orbit, and press E or click the contextual prompt to interact. On touchscreens, use the joystick and the prompt. WebGL 2 is required. The build inlines code and CSS in `dist/index.html` and serves GLBs and an HDR panorama alongside it on the same origin. No CDN, runtime service or service worker is used. Fetch the Git LFS assets before building.
 
-The [owner's SOCIETY exports](../../../assets/exports/) supply the street, home, café, props, and four different citizen rigs with authored idle and walking clips. The lighting shifts from golden hour on the street to a cool dusk view and warm pendants inside the café. The Graphics button switches between standard rendering and cinematic ambient occlusion/antialiasing (on by default for desktop pointers, off for touch-first devices).
+The [re-authored Canal Lane and Canal Café](../../../assets/blender/) supply the outdoor environment, collision proxies, and the dusk interior. Both café doors connect the street to the dusk scene. The [owner's exports](../../../assets/exports/) supply Amsara's home. The [Adeel and Nahrabad hero rigs](../../../assets/characters/) supply the interactive cast with textured skin, variant clothing and faces, authored idles, and a browser-driven gait. Sairun uses a [credited photogrammetry head](art/CREDITS.md) on the Adeel rig. The Graphics button switches between standard rendering and cinematic ambient occlusion/antialiasing (on by default for desktop pointers, off for touch-first devices).
 
 Sky panorama: [Syferfontein 18d Clear (Pure Sky)](https://polyhaven.com/a/syferfontein_18d_clear_puresky), Poly Haven (CC0).
 
