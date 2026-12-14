@@ -12,18 +12,37 @@ test('follow framing tries a higher side angle when the café entrance crowds th
   const target=new T.Vector3(cafe.door,1.36,cafe.z1-0.25);
   const cramped=new T.Vector3(cafe.door,2.05,cafe.z1-0.24);
   const camera=cramped.clone(), scratch=new T.Vector3();
+  const yaw=Math.PI;
   const clear=eye=>{
     eye.z=Math.min(eye.z,cafe.z1-0.24);
     if(eye.x===target.x) eye.lerp(target,0.6);
   };
-  assert.ok(recoverFollowFraming(camera,target,scratch,0,clear));
+  assert.ok(recoverFollowFraming(camera,target,scratch,yaw,clear));
   assert.ok(camera.distanceTo(target)>=1.4);
   assert.ok(camera.y>cramped.y);
   assert.ok(isInside(cafe,camera));
+  const cameraForward=target.clone().sub(camera).setY(0).normalize();
+  assert.ok(cameraForward.dot(new T.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)))>=Math.SQRT1_2-1e-9);
   assert.equal(recoverFollowFraming(camera,target,scratch,0,()=>assert.fail('wide follow shot should not change')),false);
   const blocked=cramped.clone();
   assert.equal(recoverFollowFraming(blocked,target,scratch,0,eye=>eye.copy(target)),false);
   assert.deepEqual(blocked,cramped);
+});
+
+test('follow framing does not recover by reversing the requested forward direction', () => {
+  const target=new T.Vector3(), yaw=-1.2;
+  const forward=new T.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const cramped=forward.clone().multiplyScalar(-0.2).setY(0.4);
+  const camera=cramped.clone(), scratch=new T.Vector3();
+  assert.equal(recoverFollowFraming(camera,target,scratch,yaw,eye=>{
+    if(forward.dot(eye)<=0) eye.multiplyScalar(0.1);
+  }),false);
+  assert.deepEqual(camera,cramped);
+  assert.equal(recoverFollowFraming(camera,target,scratch,yaw,eye=>{
+    eye.x=forward.x;
+    eye.z=forward.z;
+  }),false);
+  assert.deepEqual(camera,cramped);
 });
 
 test('dialogue framing aims between the actors with room to shoot from either side', () => {

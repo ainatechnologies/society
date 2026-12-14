@@ -362,10 +362,19 @@ export async function makeWorld(host:HTMLElement) {
     target.set(p.x,1.20+ground(p),p.z);
     const len=inside?2.85:4.15;
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+ground(p)+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
-    function clampToRoom(at:T.Vector3) {
+    function clampToRoom(at:T.Vector3,from?:T.Vector3) {
       if(!inside) return;
-      at.x=T.MathUtils.clamp(at.x,inside.x0+0.24,inside.x1-0.24);
-      at.z=T.MathUtils.clamp(at.z,inside.z0+0.24,inside.z1-0.24);
+      const x=T.MathUtils.clamp(at.x,inside.x0+0.24,inside.x1-0.24);
+      const z=T.MathUtils.clamp(at.z,inside.z0+0.24,inside.z1-0.24);
+      if(from){
+        const dx=at.x-from.x,dz=at.z-from.z;
+        const travel=Math.max(0,Math.min(1,dx?(x-from.x)/dx:1,dz?(z-from.z)/dz:1));
+        at.x=T.MathUtils.clamp(from.x+dx*travel,inside.x0+0.24,inside.x1-0.24);
+        at.z=T.MathUtils.clamp(from.z+dz*travel,inside.z0+0.24,inside.z1-0.24);
+      } else {
+        at.x=x;
+        at.z=z;
+      }
       at.y=Math.min(inside.ceiling-0.19,at.y);
     }
     function cameraClearance(at:T.Vector3) {
@@ -418,7 +427,7 @@ export async function makeWorld(host:HTMLElement) {
       let reframed=false;
       if(room===2||(!inside&&p.x>cafe.x0&&p.x<cafe.x1&&p.z>=cafe.z1&&p.z<cafe.z1+0.85)){
         reframed=recoverFollowFraming(desired,target,candidate,yaw,at=>{
-          if(inside) clampToRoom(at);
+          if(inside) clampToRoom(at,target);
           else at.z=Math.max(cafe.z1+0.17,at.z);
           const clearance=Math.min(cameraClearance(at),room===2?cafeSightline(target,at,0.2):1);
           at.lerp(target,1-clearance);
