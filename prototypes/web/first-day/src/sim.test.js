@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
-import { cafe, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetYaw } from './lane.ts';
+import { cafe, cafeCounterOffset, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
 
 test('default street framing follows the carriageway, not the façades', () => {
@@ -39,6 +40,18 @@ test('both authored café doors clear the avatar radius at the café boundary', 
     assert.ok(isInside(cafe,{x,z:cafe.z1-0.01}));
   }
   assert.ok(cafeDoorways[0].x+cafeDoorways[0].halfWidth<cafeDoorways[1].x-cafeDoorways[1].halfWidth);
+
+  const glb=readFileSync(new URL('../../../../assets/blender/nahrabad_street.glb',import.meta.url));
+  const asset=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)));
+  const counter=asset.nodes.find(node=>node.name==='Cafe_Counter');
+  const {min,max}=asset.accessors[asset.meshes[counter.mesh].primitives[0].attributes.POSITION];
+  const approach=({x})=>new T.Box3(new T.Vector3(x-playerRadius,0.35,cafe.z1-0.02),new T.Vector3(x+playerRadius,0.35,-4.2));
+  const bounds=(shift)=>new T.Box3(
+    new T.Vector3(streetOrigin-counter.translation[2]-max[2]-shift,counter.translation[1]+min[1],counter.translation[0]+min[0]),
+    new T.Vector3(streetOrigin-counter.translation[2]-min[2]-shift,counter.translation[1]+max[1],counter.translation[0]+max[0]),
+  );
+  assert.ok(bounds(0).intersectsBox(approach(cafeDoorways[0])));
+  for(const gap of cafeDoorways) assert.ok(!bounds(cafeCounterOffset).intersectsBox(approach(gap)));
 });
 
 test('legacy saves retain progress and enter the new map at a playable location', () => {

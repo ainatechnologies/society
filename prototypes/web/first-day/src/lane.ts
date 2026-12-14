@@ -3,6 +3,7 @@ export const streetOrigin = -14;
 export const cafeOrigin = { x:-7.05, z:-11.35 };
 export const cafe = { x0:-10.14, x1:-4.68, z0:-13.79, z1:-8.25, door:-6.7, opening:0.57, ceiling:3.25 };
 export const cafeDoorways = [{ x:-8.83, halfWidth:0.57 }, { x:cafe.door, halfWidth:cafe.opening }];
+export const cafeCounterOffset = 2.1;
 export const noticeboard = { x:-4.3, z:-7.9 };
 export const homeStart = { x:home.door, z:home.z1-2.65 };
 const cafeStart = {x:cafe.door,z:cafe.z1-2.65};

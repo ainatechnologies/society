@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { citizens, routine, type Point, type PlayerView } from './sim';
-import { cafe, cafeDoorways, cafeOrigin, home, isInside, laneBounds, noticeboard, playerRadius, recoverPosition, streetOrigin } from './lane.ts';
+import { cafe, cafeCounterOffset, cafeDoorways, cafeOrigin, home, isInside, laneBounds, noticeboard, playerRadius, recoverPosition, streetOrigin } from './lane.ts';
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
@@ -87,6 +87,8 @@ export async function makeWorld(host:HTMLElement) {
     root.position.x=streetOrigin;
     root.updateWorldMatrix(true,true);
   }
+  const counter=street.scene.getObjectByName('Cafe_Counter');
+  if(counter) counter.position.z+=cafeCounterOffset;
   grade(street.scene,{Mat_Road_Asphalt:0xbac3ca,Mat_Sandstone_Arcade:0xbcc4ca,Mat_Sandstone_Light:0xbfc7ca,
     Mat_Plaster_Peeling:0xc6c7be,Mat_Plaster_Right:0xb6bfc5,Mat_Banyan_Foliage:0xaeb4a4});
   const streetNodes=[...street.scene.children];
