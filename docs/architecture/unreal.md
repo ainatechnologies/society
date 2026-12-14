@@ -73,19 +73,20 @@ $project = (Resolve-Path .\game\Society.uproject).Path
 & "$ue\Engine\Build\BatchFiles\Build.bat" SocietyEditor Win64 Development "-Project=$project" -WaitMutex
 & "$ue\Engine\Build\BatchFiles\Build.bat" Society Win64 Development "-Project=$project" -WaitMutex
 
-# Play Chawk Street standalone, using the editor executable.
-& "$ue\Engine\Binaries\Win64\UnrealEditor.exe" $project /Game/Nahrabad/ChawkStreet -game -dx12 -log -windowed -ResX=1280 -ResY=720
+# Play Canal Lane standalone, using the editor executable.
+& "$ue\Engine\Binaries\Win64\UnrealEditor.exe" $project /Game/Nahrabad/CanalLane -game -dx12 -log -windowed -ResX=1280 -ResY=720
 
 # Build a self-contained Win64 Development package.
 $archive = Join-Path (Resolve-Path .\game).Path 'Saved\Packages'
-& "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -targetplatform=Win64 -clientconfig=Development -build -cook '-map=/Game/Nahrabad/ChawkStreet+/Engine/Maps/Entry' -stage -pak -package -archive "-archivedirectory=$archive" -unattended -utf8output
+& "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$project" -noP4 -targetplatform=Win64 -clientconfig=Development -build -cook '-map=/Game/Nahrabad/CanalLane+/Game/Nahrabad/CanalCafeDusk+/Engine/Maps/Entry' -stage -pak -package -archive "-archivedirectory=$archive" -unattended -utf8output
 & "$archive\Windows\Society.exe" -dx12 -log -windowed -ResX=1280 -ResY=720
 ```
 
-The default map is Chawk Street, imported with Interchange from the owner's CC0-Original-SOCIETY
-`nahrabad_k4_master.glb`. The import uses centimeters, adds blocking collision to street geometry,
-and uses a low warm sun, sky atmosphere, and volumetric fog. On Windows the map targets D3D12 and
-Shader Model 6 for Nanite and Lumen. Pull Git LFS content before building.
+The default map is Canal Lane, imported with Interchange from `assets/blender/nahrabad_street.glb`
+and its authored collision GLB. It uses player-blocking map boundaries, a low warm sun, sky
+atmosphere and volumetric fog. The separately authored dusk interior is available as
+`/Game/Nahrabad/CanalCafeDusk`. On Windows the maps target D3D12 and Shader Model 6 for Nanite
+and Lumen. Pull Git LFS content before building.
 
 The stand-in hero is UE 5.9's Manny and the template's unarmed locomotion animation blueprint.
 The original generated test street is still available by passing `/Engine/Maps/Entry` on launch.
@@ -102,7 +103,9 @@ It has steps, a ramp, and an archway; a primitive avatar remains available if Ma
 For a playtest, check stop/start and reversal, all three gaits, the curb and ramp, and jump/landing. Move
 near a wall or through the archway to exercise camera collision; at speed, look for the camera to pull back
 and widen gradually. After looking away, let go of look and movement to see the camera ease back behind the
-character. It should not auto-centre while moving sideways or backwards.
+character. It should not auto-centre while moving sideways or backwards. In a Development build,
+run `Automation RunTests Society.Traversal.FallRespawn` in the console after loading a gameplay map
+to check that crossing KillZ creates a new pawn at the start.
 
 ## Checks without UE
 
