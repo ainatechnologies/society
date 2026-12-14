@@ -27,16 +27,16 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   scene.environment=pmrem.fromEquirectangular(panorama).texture;
   scene.environmentIntensity=0.25;
   pmrem.dispose();
-  const gold=new T.Color(0xf2cf98), blue=new T.Color(0x647ea2);
-  const warmSky=new T.Color(0xffdbad), warmSun=new T.Color(0xffc07e), cool=new T.Color(0x89aafa);
+  const gold=new T.Color(0xded3b9), blue=new T.Color(0x3f557a);
+  const warmSky=new T.Color(0xebebdf), warmSun=new T.Color(0xffe4bd), cool=new T.Color(0x8faeff);
   const sky=new T.HemisphereLight(warmSky,0x98816d,0.95);
   scene.background=panorama;
   scene.backgroundIntensity=0.8;
-  const streetHaze=0.0045;
+  const streetHaze=0.006;
   const haze=new T.FogExp2(gold,streetHaze);
   scene.fog=haze;
   scene.add(sky);
-  const sun=new T.DirectionalLight(warmSun,3.4);
+  const sun=new T.DirectionalLight(warmSun,2.85);
   sun.target.position.set(2,0,0);
   sun.position.copy(sun.target.position).add(new T.Vector3(-0.58,0.31,0.76).multiplyScalar(75));
   sun.castShadow=true;
@@ -69,11 +69,12 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
       haze.color.lerpColors(gold,blue,dusk);
       haze.density=T.MathUtils.lerp(streetHaze,0.018,dusk);
       scene.backgroundIntensity=T.MathUtils.lerp(0.8,0.24,dusk);
+      renderer.toneMappingExposure=T.MathUtils.lerp(1.03,0.81,dusk);
       sky.color.lerpColors(warmSky,cool,dusk);
-      sky.intensity=T.MathUtils.lerp(0.95,0.32,dusk);
+      sky.intensity=T.MathUtils.lerp(0.95,0.17,dusk);
       sun.color.lerpColors(warmSun,cool,dusk);
-      sun.intensity=T.MathUtils.lerp(3.4,0.38,dusk);
-      scene.environmentIntensity=T.MathUtils.lerp(0.25,0.12,dusk);
+      sun.intensity=T.MathUtils.lerp(2.85,0.19,dusk);
+      scene.environmentIntensity=T.MathUtils.lerp(0.25,0.08,dusk);
     },
     setQuality(enabled:boolean) {
       cinema=enabled&&renderer.extensions.has('EXT_color_buffer_float');

@@ -39,8 +39,8 @@ function pendant(scene:T.Object3D,x:number,y:number,z:number,intensity:number) {
   light.position.set(x,y-0.19,z);scene.add(light);
 }
 export async function makeWorld(host:HTMLElement) {
-  const [{street,streetCollision,cafe:cafeArt,homeSource,hero,characters},panorama]=await Promise.all([loadArt(),loadSky()]);
-  const person=makePeople(characters,hero);
+  const [{street,streetCollision,cafe:cafeArt,homeSource,hero,kurta},panorama]=await Promise.all([loadArt(),loadSky()]);
+  const person=makePeople(hero,kurta);
   const scene=new T.Scene(), outdoors=new T.Group();
   scene.add(outdoors,cafeArt.scene);
   const camera=new T.PerspectiveCamera(55,1,0.055,170);
@@ -53,6 +53,17 @@ export async function makeWorld(host:HTMLElement) {
   const cafeObstructions:T.Box3[]=[];
   const addBounds=(b:T.Box3, list=solids)=>list.push({x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z,bottom:b.min.y,h:b.max.y});
   const boundsOf=(node:T.Object3D)=>new T.Box3().setFromObject(node);
+  function grade(root:T.Object3D, colors:Record<string,number>){
+    const graded=new Set<T.Material>();
+    root.traverse(node=>{
+      if(!(node instanceof T.Mesh)) return;
+      for(const m of [node.material].flat()){
+        if(!(m instanceof T.MeshStandardMaterial)||graded.has(m)||colors[m.name]===undefined) continue;
+        m.color.multiply(new T.Color(colors[m.name]));
+        graded.add(m);
+      }
+    });
+  }
   const wall=(x0:number,x1:number,z0:number,z1:number,bottom:number,top:number,list=solids)=>
     addBounds(new T.Box3(new T.Vector3(x0,bottom,z0),new T.Vector3(x1,top,z1)),list);
   const facade='bldg_home_01.001';
@@ -75,6 +86,102 @@ export async function makeWorld(host:HTMLElement) {
     root.rotation.y=-Math.PI/2;
     root.position.x=streetOrigin;
     root.updateWorldMatrix(true,true);
+  }
+  grade(street.scene,{Mat_Road_Asphalt:0xbac3ca,Mat_Sandstone_Arcade:0xbcc4ca,Mat_Sandstone_Light:0xbfc7ca,
+    Mat_Plaster_Peeling:0xc6c7be,Mat_Plaster_Right:0xb6bfc5,Mat_Banyan_Foliage:0xaeb4a4});
+  const streetNodes=[...street.scene.children];
+  const crowd=streetNodes.filter(node=>/^Citizen_\d+_/.test(node.name)&&node.position.y>=0);
+  for(const [i,z,x] of [[0,-4,5.5],[2,-9,5.1],[3,-13,6.2],[5,-16,-5.6],[6,-19,6.1],[7,-21,-5.8],[8,-24,5.8],[9,-27,-5.35],
+    [10,-30,5.7],[11,-33,-5.7],[12,-36,5.55],[13,-39,-5.75],[0,-42,6.1],[1,-46,5.7],[2,-49,-5.6],[3,-52,6.15]]){
+    const walker=crowd[i%crowd.length].clone();
+    walker.position.set(x,0.16,z);
+    walker.rotateY(Math.PI*((i%3)-1)*0.81);
+    street.scene.add(walker);
+  }
+  for(const [x,z,angle] of [[2.7,-9,Math.PI],[3,-23,0],[-3,-33,Math.PI]]){
+    const taxi=new T.Group();
+    for(const node of streetNodes.filter(node=>node.name.startsWith('Hero_AutoRickshaw_'))){
+      const part=node.clone();
+      part.position.sub(new T.Vector3(-2.05,0,-11.22));
+      taxi.add(part);
+    }
+    taxi.position.set(x,0,z);
+    taxi.rotation.y=angle;
+    street.scene.add(taxi);
+    taxi.name='Parked_Vehicle_Rickshaw';
+  }
+  const canvas=new T.MeshStandardMaterial({color:0x646c52,roughness:0.96,side:T.DoubleSide});
+  for(const [x,z] of [[-7.6,-14.5],[7.3,-16],[7.4,-26],[-7.7,-34]]){
+    const awning=new T.Mesh(new T.BoxGeometry(1.9,0.065,3.35),canvas);
+    awning.position.set(x,2.85,z);
+    awning.rotation.z=Math.sign(x)*0.15;
+    street.scene.add(awning);
+  }
+  const shop=new T.Group();
+  shop.position.set(6.5,0.16,-26);
+  shop.rotation.y=Math.PI/2;
+  street.scene.add(shop);
+  for(const dx of [-1.35,1.35]) plank(shop,dx,1.12,0,0.09,2.24,0.09);
+  plank(shop,0,0.82,0.28,2.35,0.13,0.7);
+  plank(shop,0,0.37,0.28,2.2,0.78,0.59);
+  sign(shop,'CHAI','CARDAMOM · KARAK',0,2.05,-0.075,2.25,0.45,-1,'#47453b');
+  addBounds(boundsOf(shop),exteriorSolids);
+  const seated=streetNodes.filter(node=>/^Citizen_\d+_/.test(node.name)&&node.position.y<0);
+  for(const [i,x,z] of [[0,7.2,-27.8],[1,7.0,-24.4]]){
+    const patron=seated[i%seated.length].clone();
+    patron.position.set(x,seated[i%seated.length].position.y,z);
+    street.scene.add(patron);
+    plank(street.scene,x,0.36,z,0.45,0.38,0.45);
+  }
+  for(const [x,z,label,sub] of [[7.58,-13.2,'CYCLE WORKS','PARTS · REPAIRS'],[-7.7,-25.4,'CANAL TEXTILES','COTTON · LINEN'],[7.7,-35,'LANE STORES','PROVISIONS · TEA']] as const){
+    const banner=new T.Group();
+    banner.position.set(x,2.7,z);
+    banner.rotation.y=-Math.sign(x)*Math.PI/2;
+    street.scene.add(banner);
+    sign(banner,label,sub,0,0,0,2.4,0.57,1,'#434f47');
+  }
+  const rubber=new T.MeshStandardMaterial({color:0x242423,roughness:0.96});
+  const glass=new T.MeshStandardMaterial({color:0x475354,metalness:0.36,roughness:0.24});
+  const trim=new T.MeshStandardMaterial({color:0x8e9290,metalness:0.55,roughness:0.4});
+  function vehicleBox(vehicle:T.Group,mat:T.Material,x:number,y:number,z:number,w:number,h:number,d:number) {
+    const mesh=new T.Mesh(boxGeo,mat);
+    mesh.scale.set(w,h,d);mesh.position.set(x,y,z);
+    vehicle.add(mesh);
+  }
+  function wheel(vehicle:T.Group,x:number,y:number,z:number,r:number,width:number) {
+    for(const [radius,thickness,mat] of [[r,width,rubber],[r*0.56,width+0.016,trim]] as const){
+      const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,thickness,16),mat);
+      mesh.rotation.z=Math.PI/2;mesh.position.set(x,y,z);
+      vehicle.add(mesh);
+    }
+  }
+  for(const [x,z,color] of [[-3.4,-33,0x6c776c],[3.6,-42,0x788187]]){
+    const car=new T.Group();
+    const paint=new T.MeshStandardMaterial({color,roughness:0.48,metalness:0.2});
+    vehicleBox(car,paint,0,0.63,0,1.53,0.57,3.75);
+    vehicleBox(car,glass,0,1.08,0.24,1.35,0.42,1.88);
+    vehicleBox(car,paint,0,1.31,0.24,1.28,0.10,1.72);
+    for(const dz of [-1.89,1.89]) vehicleBox(car,trim,0,0.48,dz,1.53,0.12,0.10);
+    for(const dx of [-0.58,0.58]) vehicleBox(car,trim,dx,0.73,-1.89,0.26,0.14,0.06);
+    for(const dx of [-0.73,0.73]) for(const dz of [-1.23,1.17]) wheel(car,dx,0.29,dz,0.29,0.17);
+    car.position.set(x,0,z);
+    car.name='Parked_Vehicle_Car';
+    street.scene.add(car);
+  }
+  for(const [x,z,color] of [[6.8,-20,0x6f4534],[6.65,-23,0x566d65]]){
+    const bike=new T.Group();
+    const paint=new T.MeshStandardMaterial({color,roughness:0.5});
+    wheel(bike,0,0.25,0.62,0.25,0.09);
+    wheel(bike,0,0.25,-0.62,0.25,0.09);
+    vehicleBox(bike,trim,0,0.40,0,0.24,0.18,0.94);
+    vehicleBox(bike,paint,0,0.62,-0.18,0.30,0.21,0.54);
+    vehicleBox(bike,rubber,0,0.68,0.29,0.27,0.095,0.43);
+    vehicleBox(bike,trim,0,0.54,-0.55,0.085,0.58,0.09);
+    vehicleBox(bike,trim,0,0.84,-0.58,0.6,0.05,0.08);
+    bike.position.set(x,0.16,z);
+    bike.rotation.y=0.24;
+    bike.name='Parked_Vehicle_Motorbike';
+    street.scene.add(bike);
   }
   for(const node of streetCollision.scene.children){
     const bounds=boundsOf(node);
@@ -113,6 +220,8 @@ export async function makeWorld(host:HTMLElement) {
   cafeArt.scene.position.set(cafeOrigin.x,0.16,cafeOrigin.z);
   cafeArt.scene.updateWorldMatrix(true,true);
   lightMeshes(cafeArt.scene);
+  grade(cafeArt.scene,{Mat_Cafe_Plaster:0xb7a796,Mat_Cafe_DoorWood:0xa99e91,Mat_Cafe_TableWood:0x9e8a77,
+    Mat_Cafe_ChairWood:0xaaa093,Mat_Dusk_Asphalt:0x879cbb});
   cafeArt.scene.visible=false;
   let left=cafe.x0;
   for(const gap of cafeDoorways){
@@ -132,9 +241,19 @@ export async function makeWorld(host:HTMLElement) {
       addBounds(bounds,interiorSolids);
     }
   }
-  for(const [x,z,y,intensity,color] of [[-1.02,1.48,2.08,12,0xffa657],[0.62,1.62,2.24,14,0xffb46a],[0,-0.35,2.25,6,0xffbd7c],[0.65,3.45,2.1,12,0x6598ff]]){
-    const light=new T.PointLight(color,intensity,9,2);
-    light.position.set(x,y,-z);
+  for(const [x,z,y] of [[-1.02,-1.48,2.09],[0.62,-1.62,2.25]]){
+    const pool=new T.SpotLight(0xffbc83,24,6,Math.PI*0.32,0.55,2);
+    pool.position.set(x,y,z);
+    pool.target.position.set(x,0,z);
+    pool.castShadow=true;
+    pool.shadow.mapSize.set(512,512);
+    pool.shadow.bias=-0.001;
+    cafeArt.scene.add(pool,pool.target);
+  }
+  for(const [x,y,z,strength,color] of [[0,1.85,-0.6,4,0xffba88],[0.65,2.1,-3.45,8,0x7098ff],
+    [0.35,4,-13.8,18,0xffc98b],[2.45,3.8,-11.5,18,0xffb675]]){
+    const light=new T.PointLight(color,strength,8,2);
+    light.position.set(x,y,z);
     cafeArt.scene.add(light);
   }
   pendant(outdoors,-28,2.55,-19,17);
@@ -144,11 +263,11 @@ export async function makeWorld(host:HTMLElement) {
   addBounds(boundsOf(board),exteriorSolids);
   const people=new Map<string,Point>();
   const others=citizens.map((c,i)=>{
-    const actor=person([0,1,3,2,0][i],[0.94,1.03,0.98,1.05,0.91][i],i+1);scene.add(actor.group);
+    const actor=person(i,[0.94,1.03,0.98,1.05,0.91][i],i+1);scene.add(actor.group);
     const p:Point={...c.home};people.set(c.id,p);actor.animate(p.x,ground(p),p.z,0,0,0.016);
     return {c,p,actor,angle:0};
   });
-  const player=person(characters.length,1,0);scene.add(player.group);player.group.visible=false;
+  const player=person(null,1,0);scene.add(player.group);player.group.visible=false;
   const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3();
   const sightline=new T.Ray(), propHit=new T.Vector3();
   let angle=0, cameraReady=false, previousRoom=0;
@@ -225,8 +344,12 @@ export async function makeWorld(host:HTMLElement) {
     desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+ground(p)+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
     if(speaker){
       const a=Math.atan2(p.x-speaker.x,p.z-speaker.z)+0.52;
-      target.set(speaker.x,1.49+ground(speaker),speaker.z);
-      desired.set(speaker.x+Math.sin(a)*1.68,1.57+ground(speaker),speaker.z+Math.cos(a)*1.68);
+      target.set(speaker.x,1.57+ground(speaker),speaker.z);
+      desired.set(speaker.x+Math.sin(a)*1.78,1.66+ground(speaker),speaker.z+Math.cos(a)*1.78);
+      if(inside===cafe && (desired.x>cafe.x1-0.35||desired.z>cafe.z1-0.35)){
+        desired.x=speaker.x-1.45;
+        desired.z=speaker.z-0.8;
+      }
     }
     if(inside){
       desired.x=T.MathUtils.clamp(desired.x,inside.x0+0.24,inside.x1-0.24);
