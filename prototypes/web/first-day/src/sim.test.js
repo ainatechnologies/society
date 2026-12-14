@@ -37,6 +37,7 @@ test('the title links to shipped scan credits that match the GLB license', () =>
   const title=fromProject('index.html');
   assert.match(title,/id="credits-link" href="\.\/credits\.txt"/);
   assert.match(title,/<dialog id="asset-credits"/);
+  assert.match(title,/<a href="\.\/credits\.txt" target="_blank" rel="noopener">Plain-text attribution<\/a>/);
   for(const credits of [title,fromProject('public/credits.txt')]){
     for(const key of ['source','licenseUrl','license']) assert.ok(credits.includes(asset.extras[key]));
     assert.match(credits,/Lee Perry-Smith/);
