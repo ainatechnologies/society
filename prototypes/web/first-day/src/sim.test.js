@@ -6,6 +6,25 @@ import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
 import { cafe, cafeCounterOffset, cafeDoorways, cafeOrigin, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetOrigin, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
 import { dialogueFraming, dialogueSightline } from './dialogue-camera.ts';
+import { recoverFollowFraming } from './follow-camera.ts';
+
+test('follow framing tries a higher side angle when the café entrance crowds the camera', () => {
+  const target=new T.Vector3(cafe.door,1.36,cafe.z1-0.25);
+  const cramped=new T.Vector3(cafe.door,2.05,cafe.z1-0.24);
+  const camera=cramped.clone(), scratch=new T.Vector3();
+  const clear=eye=>{
+    eye.z=Math.min(eye.z,cafe.z1-0.24);
+    if(eye.x===target.x) eye.lerp(target,0.6);
+  };
+  assert.ok(recoverFollowFraming(camera,target,scratch,0,clear));
+  assert.ok(camera.distanceTo(target)>=1.4);
+  assert.ok(camera.y>cramped.y);
+  assert.ok(isInside(cafe,camera));
+  assert.equal(recoverFollowFraming(camera,target,scratch,0,()=>assert.fail('wide follow shot should not change')),false);
+  const blocked=cramped.clone();
+  assert.equal(recoverFollowFraming(blocked,target,scratch,0,eye=>eye.copy(target)),false);
+  assert.deepEqual(blocked,cramped);
+});
 
 test('dialogue framing aims between the actors with room to shoot from either side', () => {
   const {center,positions}=dialogueFraming({x:1,z:2},{x:3,z:2},0);

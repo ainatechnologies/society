@@ -5,6 +5,7 @@ import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
 import { dialogueFraming, dialogueSightline } from './dialogue-camera';
+import { recoverFollowFraming } from './follow-camera';
 
 const boxGeo=new T.BoxGeometry(1,1,1);
 const wood=finish(new T.MeshStandardMaterial({color:0x78533a,roughness:0.91}),'wood');
@@ -414,9 +415,21 @@ export async function makeWorld(host:HTMLElement) {
     } else {
       clampToRoom(desired);
       desired.lerp(target,1-cameraClearance(desired));
-      if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
-      else camera.position.copy(desired);
-      camera.position.lerp(target,1-cameraClearance(camera.position));
+      let reframed=false;
+      if(room===2||(!inside&&p.x>cafe.x0&&p.x<cafe.x1&&p.z>=cafe.z1&&p.z<cafe.z1+0.85)){
+        reframed=recoverFollowFraming(desired,target,candidate,yaw,at=>{
+          if(inside) clampToRoom(at);
+          else at.z=Math.max(cafe.z1+0.17,at.z);
+          const clearance=Math.min(cameraClearance(at),room===2?cafeSightline(target,at,0.2):1);
+          at.lerp(target,1-clearance);
+        });
+      }
+      if(reframed) camera.position.copy(desired);
+      else {
+        if(cameraReady && previousRoom===room && camera.position.distanceTo(desired)<2.2 && cameraClearance(camera.position)===1) camera.position.lerp(desired,1-Math.exp(-dt*12));
+        else camera.position.copy(desired);
+        camera.position.lerp(target,1-cameraClearance(camera.position));
+      }
     }
     previousSpeaker=speaker;
     cameraReady=true;previousRoom=room;camera.lookAt(target);
