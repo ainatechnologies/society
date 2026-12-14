@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 
 namespace SocietyTraversal
 {
@@ -8,6 +9,7 @@ namespace SocietyTraversal
     inline constexpr float JogSpeed = 430.0f;
     inline constexpr float RunSpeed = 650.0f;
     inline constexpr float LookGraceSeconds = 1.35f;
+    inline constexpr float CameraAimHeight = 48.0f;
 
     constexpr float GaitSpeed(bool bWalk, bool bSprint)
     {
@@ -31,6 +33,11 @@ namespace SocietyTraversal
     {
         const float Alpha = std::clamp((140.0f - RearClearance) / 115.0f, 0.0f, 1.0f);
         return Alpha * Alpha * (3.0f - 2.0f * Alpha);
+    }
+
+    inline double ObstructedCameraPitch(double HeightToUpperBody, double HorizontalDistance)
+    {
+        return std::atan2(HeightToUpperBody, HorizontalDistance) * (180.0 / 3.14159265358979323846);
     }
 
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)

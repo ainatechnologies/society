@@ -139,15 +139,22 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         CameraArm->ProbeChannel, FCollisionShape::MakeSphere(CameraArm->ProbeSize),
         FCollisionQueryParams(SCENE_QUERY_STAT(ObstructedTraversalCamera), false, this)))
     {
-        if (!Hit.bStartPenetrating)
+        if (Hit.bStartPenetrating)
         {
-            OutResult.Location = Hit.Location;
+            return;
         }
+        OutResult.Location = Hit.Location;
     }
     else
     {
         OutResult.Location = ShoulderView;
     }
+
+    const FVector UpperBody = GetActorLocation() + FVector::UpVector * SocietyTraversal::CameraAimHeight;
+    const FVector ToUpperBody = UpperBody - OutResult.Location;
+    const FRotator Aim(SocietyTraversal::ObstructedCameraPitch(ToUpperBody.Z, ToUpperBody.Size2D()),
+        ToUpperBody.Rotation().Yaw, 0.0);
+    OutResult.Rotation = FQuat::Slerp(OutResult.Rotation.Quaternion(), Aim.Quaternion(), Alpha).Rotator();
 }
 
 void ASocietyCharacter::FellOutOfWorld(const UDamageType& DamageType)

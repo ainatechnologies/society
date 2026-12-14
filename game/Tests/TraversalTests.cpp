@@ -1,5 +1,6 @@
 #include "SocietyTraversal.h"
 
+#include <cstdlib>
 #include <iostream>
 
 using namespace SocietyTraversal;
@@ -27,6 +28,14 @@ int main()
     static_assert(ObstructedCameraOffset(82.5f) == 0.5f);
     static_assert(ObstructedCameraOffset(25.0f) == 1.0f);
     static_assert(ObstructedCameraOffset(-20.0f) == 1.0f);
+
+    const double CompressedPitch = ObstructedCameraPitch(CameraAimHeight - 136.0, 66.0);
+    if (std::abs(CompressedPitch - (-53.130102)) > 0.01 ||
+        std::abs(ObstructedCameraPitch(CameraAimHeight - 136.0, 0.0) - (-90.0)) > 0.01)
+    {
+        std::cerr << "Obstructed camera does not aim down at the upper body.\n";
+        return EXIT_FAILURE;
+    }
 
     static_assert(!CanRecenter(LookGraceSeconds - 0.01f, true, 0.0f, 0.0f));
     static_assert(CanRecenter(LookGraceSeconds, true, 0.0f, 0.0f));
