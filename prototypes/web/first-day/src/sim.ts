@@ -140,13 +140,13 @@ export function load(restorePosition: (position:Point)=>Point = position=>positi
 export const citizens = [
   { id:'cit-1', name:'Amsara', role:'Family', home:{x:home.door-1.49,z:home.z1-3.11}, work:{x:home.door-1.98,z:home.z1-2.71}, stroll:{x:home.door-2.1,z:home.z1-1.71},
     breaks:[9,12,15], line:'A home feels bigger when someone comes back with a story.' },
-  { id:'cit-2', name:'Sairun', role:'Canal Café owner', home:{x:cafeRoom.door-0.86,z:cafeRoom.z1-3.15}, work:{x:cafeRoom.door+0.33,z:cafeRoom.z1-3.02}, stroll:{x:cafeRoom.door+0.45,z:cafeRoom.z1-2.24},
+  { id:'cit-2', name:'Sairun', role:'Canal Café owner', home:{x:cafeRoom.door+1.18,z:cafeRoom.z1-0.74}, work:{x:cafeRoom.door+1.28,z:cafeRoom.z1-0.80}, stroll:{x:cafeRoom.door+1.41,z:cafeRoom.z1-0.78},
     breaks:[8,13,18], line:'The first kettle is always the best. After that, the whole lane wants a cup.' },
-  { id:'cit-3', name:'Biraq', role:'Textile merchant', home:{x:-23,z:-8.1}, work:{x:-9,z:-8.1}, stroll:{x:2,z:-8.1},
+  { id:'cit-3', name:'Biraq', role:'Textile merchant', home:{x:-23,z:-4.75}, work:{x:-12,z:-4.75}, stroll:{x:1,z:-4.75},
     breaks:[9,11,17], line:'The indigo cloth came in this morning. Give the dust a minute to settle before you look.' },
   { id:'cit-4', name:'Nurek', role:'Delivery rider', home:{x:23,z:5.25}, work:{x:4.5,z:5.25}, stroll:{x:-20,z:5.25},
     breaks:[9,12,16], line:'I count my deliveries by the shade. One more before the sun hits the other wall.' },
-  { id:'cit-5', name:'Hamren', role:'Retired gardener', home:{x:-34,z:-10.4}, work:{x:-1.7,z:-10.4}, stroll:{x:15,z:-10.4},
+  { id:'cit-5', name:'Hamren', role:'Retired gardener', home:{x:-29,z:-7.3}, work:{x:-0.6,z:-7.3}, stroll:{x:15,z:-7.3},
     breaks:[9,11,17], line:'The lane used to flood every monsoon. Now the young trees drink their share.' },
 ] as const;
 export type Citizen = typeof citizens[number];

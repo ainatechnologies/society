@@ -4,6 +4,10 @@ import { makeWorld } from './world';
 import { cafe, defaultYaw, home, isInside, isOnCarriageway, noticeboard as board, streetYaw } from './lane.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+el('credits-link').onclick=event=>{
+  event.preventDefault();
+  el<HTMLDialogElement>('asset-credits').showModal();
+};
 const keys = new Set<string>();
 const movement = ['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright'];
 const coarsePointer = matchMedia('(pointer:coarse)');
