@@ -7,6 +7,8 @@
     { "Name": "Society", "Type": "Runtime", "LoadingPhase": "Default" }
   ],
   "Plugins": [
-    { "Name": "EnhancedInput", "Enabled": true }
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "ControlRig", "Enabled": true },
+    { "Name": "FullBodyIK", "Enabled": true }
   ]
 }
