@@ -122,7 +122,9 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         return;
     }
 
-    const FRotationMatrix YawBasis(FRotator(0.0, OutResult.Rotation.Yaw, 0.0));
+    const AController* CameraController = GetController();
+    const double ControlYaw = CameraController ? CameraController->GetControlRotation().Yaw : OutResult.Rotation.Yaw;
+    const FRotationMatrix YawBasis(FRotator(0.0, ControlYaw, 0.0));
     const FVector Forward = YawBasis.GetUnitAxis(EAxis::X);
     const float RearClearance = FVector::DotProduct(GetActorLocation() - OutResult.Location, Forward);
     const float Alpha = SocietyTraversal::ObstructedCameraOffset(RearClearance);
@@ -133,7 +135,7 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
     const FVector ArmOrigin = CameraArm->GetComponentLocation() + CameraArm->TargetOffset;
     const FVector ShoulderView = OutResult.Location
-        + (Forward * 18.0 + YawBasis.GetUnitAxis(EAxis::Y) * 66.0 + FVector::UpVector * 78.0) * Alpha;
+        + (YawBasis.GetUnitAxis(EAxis::Y) * 24.0 + FVector::UpVector * 78.0) * Alpha;
     FHitResult Hit;
     if (GetWorld()->SweepSingleByChannel(Hit, ArmOrigin, ShoulderView, FQuat::Identity,
         CameraArm->ProbeChannel, FCollisionShape::MakeSphere(CameraArm->ProbeSize),
@@ -152,9 +154,10 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
     const FVector UpperBody = GetActorLocation() + FVector::UpVector * SocietyTraversal::CameraAimHeight;
     const FVector ToUpperBody = UpperBody - OutResult.Location;
-    const FRotator Aim(SocietyTraversal::ObstructedCameraPitch(ToUpperBody.Z, ToUpperBody.Size2D()),
-        ToUpperBody.Rotation().Yaw, 0.0);
-    OutResult.Rotation = FQuat::Slerp(OutResult.Rotation.Quaternion(), Aim.Quaternion(), Alpha).Rotator();
+    const auto Aim = SocietyTraversal::ObstructedCameraAim(ControlYaw, OutResult.Rotation.Pitch,
+        ToUpperBody.Z, FVector::DotProduct(ToUpperBody, Forward), Alpha);
+    OutResult.Rotation.Pitch = Aim.Pitch;
+    OutResult.Rotation.Yaw = Aim.Yaw;
 }
 
 void ASocietyCharacter::FellOutOfWorld(const UDamageType& DamageType)

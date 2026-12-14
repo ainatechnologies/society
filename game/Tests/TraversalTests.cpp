@@ -37,6 +37,16 @@ int main()
         return EXIT_FAILURE;
     }
 
+    const auto WallAim = ObstructedCameraAim(-90.0, 0.0, CameraAimHeight - 136.0, 66.0, 1.0);
+    const auto PartialWallAim = ObstructedCameraAim(175.0, -10.0, CameraAimHeight - 136.0, 66.0, 0.5);
+    if (WallAim.Yaw != -90.0 || PartialWallAim.Yaw != 175.0 ||
+        std::abs(WallAim.Pitch - CompressedPitch) > 0.01 ||
+        std::abs(PartialWallAim.Pitch - (CompressedPitch - 10.0) / 2.0) > 0.01)
+    {
+        std::cerr << "Wall camera must keep movement yaw while blending vertical aim.\n";
+        return EXIT_FAILURE;
+    }
+
     static_assert(!CanRecenter(LookGraceSeconds - 0.01f, true, 0.0f, 0.0f));
     static_assert(CanRecenter(LookGraceSeconds, true, 0.0f, 0.0f));
     static_assert(CanRecenter(LookGraceSeconds, true, -0.0005f, 0.0005f));

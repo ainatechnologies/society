@@ -40,6 +40,19 @@ namespace SocietyTraversal
         return std::atan2(HeightToUpperBody, HorizontalDistance) * (180.0 / 3.14159265358979323846);
     }
 
+    struct FObstructedCameraAim
+    {
+        double Yaw;
+        double Pitch;
+    };
+
+    inline FObstructedCameraAim ObstructedCameraAim(double ControlYaw, double ViewPitch,
+        double HeightToUpperBody, double ForwardToUpperBody, double Alpha)
+    {
+        const double AimPitch = ObstructedCameraPitch(HeightToUpperBody, std::max(0.0, ForwardToUpperBody));
+        return {ControlYaw, ViewPitch + (AimPitch - ViewPitch) * Alpha};
+    }
+
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)
     {
         const bool bIdle = Forward * Forward + Right * Right <= 0.001f * 0.001f;
