@@ -40,8 +40,8 @@ function pendant(scene:T.Object3D,x:number,y:number,z:number,intensity:number) {
   light.position.set(x,y-0.19,z);scene.add(light);
 }
 export async function makeWorld(host:HTMLElement) {
-  const [{street,streetCollision,cafe:cafeArt,homeSource,hero,kurta},panorama]=await Promise.all([loadArt(),loadSky()]);
-  const person=makePeople(hero,kurta);
+  const [{street,streetCollision,cafe:cafeArt,homeSource,hero,kurta,sairunHead},panorama]=await Promise.all([loadArt(),loadSky()]);
+  const person=makePeople(hero,kurta,sairunHead);
   const scene=new T.Scene(), outdoors=new T.Group();
   scene.add(outdoors,cafeArt.scene);
   const camera=new T.PerspectiveCamera(55,1,0.055,170);

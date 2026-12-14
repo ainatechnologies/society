@@ -7,12 +7,13 @@ import cafeURL from '../../../../assets/blender/nahrabad_cafe_dusk.glb?url&no-in
 import homeSourceURL from '../../../../assets/exports/environments/nahrabad_k4_master.glb?url&no-inline';
 import heroURL from '../../../../assets/characters/nahrabad-hero-01.glb?url&no-inline';
 import kurtaURL from '../../../../assets/characters/nahrabad-citizen-01.glb?url&no-inline';
+import sairunHeadURL from '../art/sairun-head.glb?url&no-inline';
 import { rng } from './sim';
 
 export async function loadArt() {
   const loader=new GLTFLoader();
-  const [street,streetCollision,cafe,homeSource,hero,kurta]=await Promise.all([streetURL,streetCollisionURL,cafeURL,homeSourceURL,heroURL,kurtaURL].map(url=>loader.loadAsync(url)));
-  return {street,streetCollision,cafe,homeSource,hero,kurta};
+  const [street,streetCollision,cafe,homeSource,hero,kurta,sairunHead]=await Promise.all([streetURL,streetCollisionURL,cafeURL,homeSourceURL,heroURL,kurtaURL,sairunHeadURL].map(url=>loader.loadAsync(url)));
+  return {street,streetCollision,cafe,homeSource,hero,kurta,sairunHead};
 }
 
 const surfaces=['plaster','stone','wood','cloth','tile','metal','asphalt'] as const;
@@ -99,12 +100,12 @@ const wardrobe=[
   {kurta:true, skin:0xdeba9d, hair:0xa49a8c, cloth:0xaaa293, width:0.96, chin:0.48, nose:0.1, beard:0.75, glasses:false},
 ] as const;
 
-function dressCitizen(character:T.Object3D, look:typeof wardrobe[number]) {
+function dressCitizen(character:T.Object3D, look:typeof wardrobe[number], scanned:boolean) {
   const finishes=new Map<T.Material,T.Material>();
   character.traverse(node=>{
     if(!(node instanceof T.Mesh)) return;
     if(node.name==='Hero_Glasses') node.visible=look.glasses;
-    if(node.name==='Body'){
+    if(node.name==='Body'&&!scanned){
       const morphs=node.morphTargetInfluences, names=node.morphTargetDictionary;
       if(morphs&&names){
         morphs[names.Chin_Width]=look.chin;
@@ -132,7 +133,7 @@ function dressCitizen(character:T.Object3D, look:typeof wardrobe[number]) {
         const colored=material.clone();
         if(material.name.startsWith('Skin')){
           colored.color.setHex(look.skin);
-          colored.vertexColors=look.beard>0;
+          colored.vertexColors=!scanned&&look.beard>0;
         } else if(material.name.startsWith('Hair')){
           const shade=new T.Color(look.hair);
           if(colored.map) colored.color.lerp(shade,0.53);
@@ -147,13 +148,44 @@ function dressCitizen(character:T.Object3D, look:typeof wardrobe[number]) {
   });
 }
 
-export function makePeople(hero:GLTF, kurta:GLTF) {
+function fitScannedHead(character:T.Object3D, scan:T.Object3D) {
+  const body=character.getObjectByName('Body') as T.SkinnedMesh;
+  const head=character.getObjectByName('head')!;
+  const geometry=body.geometry.clone();
+  const y=geometry.getAttribute('position');
+  const original=geometry.getIndex()!;
+  const keep:number[]=[];
+  for(let i=0;i<original.count;i+=3){
+    const a=original.getX(i), b=original.getX(i+1), c=original.getX(i+2);
+    if(Math.min(y.getY(a),y.getY(b),y.getY(c))<1.482) keep.push(a,b,c);
+  }
+  geometry.setIndex(keep);
+  body.geometry=geometry;
+  character.traverse(node=>{
+    if(/^(Hair_|Brows_|Eye_|Teeth_|Tongue$|Hero_Glasses$)/.test(node.name)) node.visible=false;
+  });
+  const fitted=scan.clone();
+  fitted.traverse(node=>{
+    if(node instanceof T.Mesh&&node.material instanceof T.MeshStandardMaterial){
+      const skin=node.material.clone();
+      skin.color.setHex(0xd2b399);
+      skin.normalScale.y*=-1;
+      node.material=skin;
+    }
+  });
+  body.parent!.add(fitted);
+  head.attach(fitted);
+}
+
+export function makePeople(hero:GLTF, kurta:GLTF, sairunHead:GLTF) {
   return function person(citizen:number|null, scale:number, phase:number) {
     const look=citizen===null?null:wardrobe[citizen];
     const asset=look?.kurta?kurta:hero;
     const group=new T.Group(), turn=new T.Group(), character=clone(asset.scene);
+    const scanned=citizen===1;
+    if(scanned) fitScannedHead(character,sairunHead.scene);
     character.scale.set(scale*(look?.width??1),scale,scale);
-    if(look) dressCitizen(character,look);
+    if(look) dressCitizen(character,look,scanned);
     turn.add(character); group.add(turn);
     lightMeshes(character);
     character.traverse(o=>{if(o instanceof T.SkinnedMesh) o.frustumCulled=false;});

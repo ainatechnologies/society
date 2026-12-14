@@ -15,6 +15,21 @@ test('dialogue framing aims between the actors with room to shoot from either si
   assert.ok(positions.every(p=>Math.abs(Math.hypot(p.x-center.x,p.z-center.z)-3.65)<1e-9));
 });
 
+test('the café scan ships with embedded skin detail at rig scale', () => {
+  const glb=readFileSync(new URL('../art/sairun-head.glb',import.meta.url));
+  const doc=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  const mesh=doc.meshes[0].primitives[0];
+  const extent=doc.accessors[mesh.attributes.POSITION];
+  assert.ok(extent.min[1]>1.45&&extent.min[1]<1.49);
+  assert.ok(extent.max[1]>1.72&&extent.max[1]<1.80);
+  assert.ok(doc.accessors[mesh.indices].count/3<=30_000);
+  assert.ok(glb.length<1_000_000);
+  const skin=doc.materials[mesh.material];
+  for(const map of [skin.pbrMetallicRoughness.baseColorTexture,skin.normalTexture]) {
+    assert.ok(Number.isInteger(doc.images[doc.textures[map.index].source].bufferView));
+  }
+});
+
 test('default street framing follows the carriageway, not the façades', () => {
   assert.ok(!isOnCarriageway(homeStart));
   assert.ok(!isOnCarriageway({z:cafe.z1}));
