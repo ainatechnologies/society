@@ -30,6 +30,21 @@ test('the café scan ships with embedded skin detail at rig scale', () => {
   }
 });
 
+test('the title links to shipped scan credits that match the GLB license', () => {
+  const fromProject=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+  const glb=readFileSync(new URL('../art/sairun-head.glb',import.meta.url));
+  const {asset}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+  assert.match(fromProject('index.html'),/href="\.\/credits\.html"/i);
+  for(const path of ['public/credits.html','public/credits.txt']){
+    const credits=fromProject(path);
+    for(const key of ['source','licenseUrl','license']) assert.ok(credits.includes(asset.extras[key]));
+    assert.match(credits,/Lee Perry-Smith/);
+    assert.match(credits,/Modified for SOCIETY/);
+  }
+  assert.match(asset.copyright,/Modified for SOCIETY/);
+  assert.ok(asset.extras.changes);
+});
+
 test('default street framing follows the carriageway, not the façades', () => {
   assert.ok(!isOnCarriageway(homeStart));
   assert.ok(!isOnCarriageway({z:cafe.z1}));

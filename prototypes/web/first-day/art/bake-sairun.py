@@ -75,7 +75,17 @@ images = [
     for file in ("Map-COL.jpg", "Infinite-Level_02_Tangent_SmoothUV.jpg")
 ]
 doc = {
-    "asset": {"version": "2.0", "copyright": "Infinite by Lee Perry-Smith, CC BY 3.0"},
+    "asset": {
+        "version": "2.0",
+        "copyright": "Infinite, 3D Head Scan by Lee Perry-Smith (Triplegangers). Modified for SOCIETY. Creative Commons Attribution 3.0 Unported: https://creativecommons.org/licenses/by/3.0/",
+        "extras": {
+            "author": "Lee Perry-Smith (Triplegangers)",
+            "source": "https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith",
+            "license": "Creative Commons Attribution 3.0 Unported (CC BY 3.0)",
+            "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+            "changes": "Trimmed the bust, fitted it to the Adeel rig, and embedded color and normal maps.",
+        },
+    },
     "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
     "meshes": [{"name": "Sairun_Head", "primitives": [{"attributes": attributes, "indices": indices, "material": 0}]}],
     "materials": [{"name": "Scanned skin", "normalTexture": {"index": 1, "scale": .75},
