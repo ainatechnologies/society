@@ -46,11 +46,12 @@ namespace SocietyTraversal
         double Pitch;
     };
 
-    inline FObstructedCameraAim ObstructedCameraAim(double ControlYaw, double ViewPitch,
+    inline FObstructedCameraAim ObstructedCameraAim(double ControlYaw, double ViewYaw, double ViewPitch,
         double HeightToUpperBody, double ForwardToUpperBody, double Alpha)
     {
         const double AimPitch = ObstructedCameraPitch(HeightToUpperBody, std::max(0.0, ForwardToUpperBody));
-        return {ControlYaw, ViewPitch + (AimPitch - ViewPitch) * Alpha};
+        const double YawDelta = std::remainder(ControlYaw - ViewYaw, 360.0);
+        return {ViewYaw + YawDelta * Alpha, ViewPitch + (AimPitch - ViewPitch) * Alpha};
     }
 
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)

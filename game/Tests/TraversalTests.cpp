@@ -37,13 +37,25 @@ int main()
         return EXIT_FAILURE;
     }
 
-    const auto WallAim = ObstructedCameraAim(-90.0, 0.0, CameraAimHeight - 136.0, 66.0, 1.0);
-    const auto PartialWallAim = ObstructedCameraAim(175.0, -10.0, CameraAimHeight - 136.0, 66.0, 0.5);
-    if (WallAim.Yaw != -90.0 || PartialWallAim.Yaw != 175.0 ||
+    const auto WallAim = ObstructedCameraAim(-90.0, -45.0, 0.0, CameraAimHeight - 136.0, 66.0, 1.0);
+    const auto PartialWallAim = ObstructedCameraAim(-175.0, 175.0, -10.0, CameraAimHeight - 136.0, 66.0, 0.5);
+    if (WallAim.Yaw != -90.0 || PartialWallAim.Yaw != 180.0 ||
         std::abs(WallAim.Pitch - CompressedPitch) > 0.01 ||
         std::abs(PartialWallAim.Pitch - (CompressedPitch - 10.0) / 2.0) > 0.01)
     {
-        std::cerr << "Wall camera must keep movement yaw while blending vertical aim.\n";
+        std::cerr << "Wall camera must blend toward movement yaw along the shortest arc.\n";
+        return EXIT_FAILURE;
+    }
+
+    const auto YawAtClearance = [](float Clearance)
+    {
+        return ObstructedCameraAim(-90.0, -45.0, 0.0, -88.0, Clearance,
+            ObstructedCameraOffset(Clearance)).Yaw;
+    };
+    if (YawAtClearance(140.0f) != -45.0 || YawAtClearance(140.01f) != -45.0 ||
+        std::abs(YawAtClearance(139.99f) - YawAtClearance(140.01f)) > 0.001)
+    {
+        std::cerr << "Wall camera yaw must be continuous at the clearance threshold.\n";
         return EXIT_FAILURE;
     }
 

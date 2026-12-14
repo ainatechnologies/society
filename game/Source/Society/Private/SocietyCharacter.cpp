@@ -154,7 +154,7 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
     const FVector UpperBody = GetActorLocation() + FVector::UpVector * SocietyTraversal::CameraAimHeight;
     const FVector ToUpperBody = UpperBody - OutResult.Location;
-    const auto Aim = SocietyTraversal::ObstructedCameraAim(ControlYaw, OutResult.Rotation.Pitch,
+    const auto Aim = SocietyTraversal::ObstructedCameraAim(ControlYaw, OutResult.Rotation.Yaw, OutResult.Rotation.Pitch,
         ToUpperBody.Z, FVector::DotProduct(ToUpperBody, Forward), Alpha);
     OutResult.Rotation.Pitch = Aim.Pitch;
     OutResult.Rotation.Yaw = Aim.Yaw;
