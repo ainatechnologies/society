@@ -2,18 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { balance, citizens, create, key, load, rng, routine } from './sim.ts';
-import { cafe, home, homeStart, isInside, isOnCarriageway, recoverPosition, streetYaw } from './lane.ts';
+import { cafe, cafeDoorways, home, homeStart, isInside, isOnCarriageway, playerRadius, recoverPosition, streetYaw } from './lane.ts';
 import { openRoomDoor } from './doorway.ts';
 
 test('default street framing follows the carriageway, not the façades', () => {
   assert.ok(!isOnCarriageway(homeStart));
   assert.ok(!isOnCarriageway({z:cafe.z1}));
-  assert.ok(isOnCarriageway({z:-5}));
+  assert.ok(!isOnCarriageway({z:-5}));
+  assert.ok(isOnCarriageway({z:-4}));
   assert.equal(Math.sin(streetYaw),-1);
 });
 
 test('authored facade openings clear the room exit without removing the adjacent wall', () => {
-  for (const [room, name, face] of [[home, 'home', -16.75], [cafe, 'cafe', -13.26]]) {
+  for (const [room, name, face] of [[home, 'home', -16.75]]) {
     const street = new T.Group();
     const facade = new T.Group();
     facade.name = T.PropertyBinding.sanitizeNodeName(`bldg_${name}_01.001`);
@@ -27,6 +28,17 @@ test('authored facade openings clear the room exit without removing the adjacent
     assert.equal(hits(room.door), 0);
     assert.ok(hits(room.door + room.opening + 0.25));
   }
+});
+
+test('both authored café doors clear the avatar radius at the café boundary', () => {
+  assert.ok(cafeDoorways.some(gap=>gap.x===cafe.door));
+  for(const {x,halfWidth} of cafeDoorways) {
+    assert.ok(halfWidth>playerRadius);
+    assert.ok(x-halfWidth>cafe.x0 && x+halfWidth<cafe.x1);
+    assert.ok(!isInside(cafe,{x,z:cafe.z1+0.01}));
+    assert.ok(isInside(cafe,{x,z:cafe.z1-0.01}));
+  }
+  assert.ok(cafeDoorways[0].x+cafeDoorways[0].halfWidth<cafeDoorways[1].x-cafeDoorways[1].halfWidth);
 });
 
 test('legacy saves retain progress and enter the new map at a playable location', () => {
@@ -47,7 +59,7 @@ test('legacy saves retain progress and enter the new map at a playable location'
 test('restored saves clear current colliders and world bounds without losing progress', () => {
   const current = { ...create('Ayar', 'local').view(), heardFamily:true, relationships:{'cit-1':2} };
   const wall = {x:home.door-1.2,z:home.z1+0.2};
-  const table = {x:6.18,z:-16.2};
+  const table = {x:cafe.x0+1,z:cafe.z0+1};
   const blocked = (x,z,r) => (x+r<home.door-home.opening && Math.abs(z-home.z1)<r+0.1)
     || (Math.abs(x-table.x)<r+0.5 && Math.abs(z-table.z)<r+0.5);
   const cases = [[wall,homeStart],[table,{x:cafe.door,z:cafe.z1-2.65}],

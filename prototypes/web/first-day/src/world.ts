@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { citizens, routine, type Point, type PlayerView } from './sim';
-import { cafe, home, isInside, laneBounds, noticeboard, playerRadius, recoverPosition } from './lane.ts';
+import { cafe, cafeDoorways, cafeOrigin, home, isInside, laneBounds, noticeboard, playerRadius, recoverPosition, streetOrigin } from './lane.ts';
 import { finish, lightMeshes, loadArt, makePeople } from './owner-art';
 import { openRoomDoor } from './doorway';
 import { cinematic, loadSky } from './cinematic';
@@ -9,7 +9,7 @@ const boxGeo=new T.BoxGeometry(1,1,1);
 const wood=finish(new T.MeshStandardMaterial({color:0x78533a,roughness:0.91}),'wood');
 const brass=new T.MeshStandardMaterial({color:0x896443,roughness:0.45,metalness:0.61,side:T.DoubleSide});
 const lampGlow=new T.MeshStandardMaterial({color:0xffd69c,emissive:0xffa24f,emissiveIntensity:2.5});
-function plank(scene:T.Scene,x:number,y:number,z:number,w:number,h:number,d:number) {
+function plank(scene:T.Object3D,x:number,y:number,z:number,w:number,h:number,d:number) {
   const mesh=new T.Mesh(boxGeo,wood);
   mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.castShadow=mesh.receiveShadow=true;
   scene.add(mesh);
@@ -28,7 +28,7 @@ function sign(parent:T.Object3D, title:string, sub:string,x:number,y:number,z:nu
   m.position.set(x,y,z); if (facing < 0) m.rotation.y=Math.PI;
   parent.add(m);
 }
-function pendant(scene:T.Scene,x:number,y:number,z:number,intensity:number) {
+function pendant(scene:T.Object3D,x:number,y:number,z:number,intensity:number) {
   const shade=new T.Mesh(new T.CylinderGeometry(0.064,0.29,0.15,24,1,true),brass);
   shade.position.set(x,y,z); scene.add(shade);
   const bulb=new T.Mesh(new T.SphereGeometry(0.07,16,10),lampGlow);
@@ -38,111 +38,135 @@ function pendant(scene:T.Scene,x:number,y:number,z:number,intensity:number) {
   const light=new T.PointLight(0xffbc76,intensity,10,2);
   light.position.set(x,y-0.19,z);scene.add(light);
 }
-function dressStreetDepth(scene:T.Scene, street:T.Object3D) {
-  const tree=street.getObjectByName('tree')!;
-  for(const [x,z,scale] of [[46,-17,1.4],[48,12,1.6],[54,-6,1.7],[58,7,1.2],[62,-15,1.5]]) {
-    const crown=tree.clone();
-    crown.position.set(x,0,z);
-    crown.scale.multiplyScalar(scale);
-    scene.add(crown);
-  }
-  const cable=new T.MeshStandardMaterial({color:0x29241f,roughness:0.92});
-  for(const z of [-8,8]) {
-    for(const x of [-33,-12,9,30,49]) plank(scene,x,3,z,0.15,6,0.15);
-    for(const [start,end] of [[-33,-12],[-12,9],[9,30],[30,49]]) {
-      for(const y of [5.4,5.85]) {
-        const span=new T.QuadraticBezierCurve3(new T.Vector3(start,y,z),new T.Vector3((start+end)/2,y-1.35,z),new T.Vector3(end,y,z));
-        scene.add(new T.Mesh(new T.TubeGeometry(span,15,0.018,5),cable));
-      }
-    }
-  }
-  const crossing=new T.QuadraticBezierCurve3(new T.Vector3(9,5.85,-8),new T.Vector3(9,4.45,0),new T.Vector3(9,5.85,8));
-  scene.add(new T.Mesh(new T.TubeGeometry(crossing,15,0.018,5),cable));
-  const foothills=new T.Shape();
-  foothills.moveTo(-70,-0.25);
-  for(const [z,height] of [[-70,15],[-57,18],[-44,15],[-34,16],[-27,13],[-15,11],[-6,9],[7,11],[17,14],[27,15],[38,18],[51,16],[62,19],[70,18]]) {
-    foothills.lineTo(z,height);
-  }
-  foothills.lineTo(70,-0.25);
-  const skyline=new T.Mesh(new T.ShapeGeometry(foothills),new T.MeshBasicMaterial({color:0x9a8c69,side:T.DoubleSide}));
-  skyline.rotation.y=-Math.PI/2;
-  skyline.position.x=124;
-  scene.add(skyline);
-}
 export async function makeWorld(host:HTMLElement) {
-  const [{street,table,characters},panorama]=await Promise.all([loadArt(),loadSky()]);
-  const person=makePeople(characters);
-  const scene=new T.Scene();
+  const [{street,streetCollision,cafe:cafeArt,homeSource,hero,characters},panorama]=await Promise.all([loadArt(),loadSky()]);
+  const person=makePeople(characters,hero);
+  const scene=new T.Scene(), outdoors=new T.Group();
+  scene.add(outdoors,cafeArt.scene);
   const camera=new T.PerspectiveCamera(55,1,0.055,170);
   const rendering=cinematic(host,scene,camera,panorama);
   const solids:Solid[]=[];
+  const exteriorSolids:Solid[]=[];
+  const interiorSolids:Solid[]=[];
+  const floorBounds:T.Box3[]=[];
   const obstructionBounds:T.Box3[]=[];
-  const addBounds=(b:T.Box3)=>solids.push({x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z,bottom:b.min.y,h:b.max.y});
-  const wall=(x0:number,x1:number,z0:number,z1:number,bottom:number,top:number)=>
-    addBounds(new T.Box3(new T.Vector3(x0,bottom,z0),new T.Vector3(x1,top,z1)));
-  const openRoom=(room:typeof home,facadeName:string)=>{
-    const {x0,x1,z0,z1,door,opening,ceiling}=room;
-    openRoomDoor(street.scene,room,facadeName);
-    wall(x0-0.23,x0+0.09,z0,z1,0,ceiling);
-    wall(x1-0.09,x1+0.23,z0,z1,0,ceiling);
-    wall(x0,x1,z0-0.18,z0+0.10,0,ceiling);
-    wall(x0,door-opening,z1-0.12,z1+0.17,0,ceiling);
-    wall(door+opening,x1,z1-0.12,z1+0.17,0,ceiling);
-    wall(door-opening,door+opening,z1-0.18,z1+0.18,2.35,ceiling);
-    wall(x0,x1,z0,z1,ceiling,ceiling+0.35);
-  };
-  street.scene.updateWorldMatrix(true,true);
-  openRoom(home,'bldg_home_01.001');
-  openRoom(cafe,'bldg_cafe_01.001');
-  for(const prop of street.scene.children){
-    const name=prop.name;
-    if(/^bldg_(market|municipal|tech_hub|workshop)/.test(name)){
-      const bounds=new T.Box3().setFromObject(prop);
-      bounds.expandByScalar(-0.34);bounds.min.y=0;
-      addBounds(bounds);
-    } else if(/^(tree|bench|lamp|rickshaw|cafe_table)/.test(name)){
-      const bounds=new T.Box3().setFromObject(prop);
-      if(name.startsWith('tree')) {
-        const trunk=prop.getWorldPosition(new T.Vector3());
-        wall(trunk.x-0.28,trunk.x+0.28,trunk.z-0.28,trunk.z+0.28,0,bounds.max.y);
-        bounds.min.y=Math.max(bounds.min.y,2.6);
-      } else {
-        addBounds(bounds);
-      }
+  const cafeObstructions:T.Box3[]=[];
+  const addBounds=(b:T.Box3, list=solids)=>list.push({x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z,bottom:b.min.y,h:b.max.y});
+  const boundsOf=(node:T.Object3D)=>new T.Box3().setFromObject(node);
+  const wall=(x0:number,x1:number,z0:number,z1:number,bottom:number,top:number,list=solids)=>
+    addBounds(new T.Box3(new T.Vector3(x0,bottom,z0),new T.Vector3(x1,top,z1)),list);
+  const facade='bldg_home_01.001';
+  openRoomDoor(homeSource.scene,home,facade);
+  const homeArt=homeSource.scene.getObjectByName(T.PropertyBinding.sanitizeNodeName(facade))!;
+  outdoors.add(homeArt);
+  lightMeshes(homeArt);
+  const {x0,x1,z0,z1,door,opening,ceiling}=home;
+  wall(x0-0.23,x0+0.09,z0,z1,0,ceiling);
+  wall(x1-0.09,x1+0.23,z0,z1,0,ceiling);
+  wall(x0,x1,z0-0.18,z0+0.10,0,ceiling);
+  wall(x0,door-opening,z1-0.12,z1+0.17,0,ceiling);
+  wall(door+opening,x1,z1-0.12,z1+0.17,0,ceiling);
+  wall(door-opening,door+opening,z1-0.18,z1+0.18,2.35,ceiling);
+  wall(x0,x1,z0,z1,ceiling,ceiling+0.35);
+  wall(laneBounds.x0,x0,z0,z1,0,ceiling);
+  wall(x1,laneBounds.x1,z0,z1,0,ceiling);
+
+  for(const root of [street.scene,streetCollision.scene]){
+    root.rotation.y=-Math.PI/2;
+    root.position.x=streetOrigin;
+    root.updateWorldMatrix(true,true);
+  }
+  for(const node of streetCollision.scene.children){
+    const bounds=boundsOf(node);
+    if(/road_main|sidewalk|_floor|plinth/.test(node.name)) floorBounds.push(bounds);
+    else addBounds(bounds,exteriorSolids);
+  }
+  for(const node of street.scene.children){
+    if(node.name.endsWith('_Trunk')){
+      const trunk=node.getWorldPosition(new T.Vector3());
+      const bounds=boundsOf(node);
+      wall(trunk.x-0.29,trunk.x+0.29,trunk.z-0.29,trunk.z+0.29,0,bounds.max.y,exteriorSolids);
       obstructionBounds.push(bounds);
+    } else if(/_Canopy$|^UtilityPole_|^CafeFront_AwningPost_|^Sidewalk_TableTop_|^Cafe_Counter$/.test(node.name)){
+      const bounds=boundsOf(node);
+      obstructionBounds.push(bounds);
+      if(!node.name.endsWith('_Canopy')){
+        bounds.min.y=0;
+        addBounds(bounds,exteriorSolids);
+      }
     }
   }
   lightMeshes(street.scene);
-  scene.add(street.scene);
-  dressStreetDepth(scene,street.scene);
-  for(const [x,z] of [[6.18,-16.2],[13.17,-17.53]]){
-    const station=table.scene.clone();
-    station.position.set(x,0.1,z);
-    lightMeshes(station);scene.add(station);
-    addBounds(new T.Box3().setFromObject(station));
+  outdoors.add(street.scene);
+  const paving=new T.Mesh(new T.BoxGeometry(12,0.16,8.4),finish(new T.MeshStandardMaterial({color:0x8d8171,roughness:0.94}),'stone'));
+  paving.position.set(-28,0.02,-12.37);
+  paving.receiveShadow=true;
+  outdoors.add(paving);
+  floorBounds.push(boundsOf(paving));
+  const verge=new T.Mesh(new T.PlaneGeometry(128,40),finish(new T.MeshStandardMaterial({color:0x665d50,roughness:0.98}),'stone'));
+  verge.rotation.x=-Math.PI/2;
+  verge.position.set(28,-0.02,0);
+  verge.receiveShadow=true;
+  outdoors.add(verge);
+
+  cafeArt.scene.rotation.y=Math.PI;
+  cafeArt.scene.position.set(cafeOrigin.x,0.16,cafeOrigin.z);
+  cafeArt.scene.updateWorldMatrix(true,true);
+  lightMeshes(cafeArt.scene);
+  cafeArt.scene.visible=false;
+  let left=cafe.x0;
+  for(const gap of cafeDoorways){
+    wall(left,gap.x-gap.halfWidth,cafe.z1-0.13,cafe.z1+0.13,0,cafe.ceiling);
+    wall(gap.x-gap.halfWidth,gap.x+gap.halfWidth,cafe.z1-0.13,cafe.z1+0.13,2.15,cafe.ceiling);
+    left=gap.x+gap.halfWidth;
   }
-  pendant(scene,-28,2.55,-19,17);
-  pendant(scene,7.4,2.52,-17.3,30);
-  pendant(scene,11.5,2.55,-17.2,35);
-  pendant(scene,12.9,2.56,-14.8,24);
-  for(const dx of [-0.39,0.39]) plank(scene,noticeboard.x+dx,0.53,noticeboard.z-0.18,0.075,0.86,0.1);
-  const board=plank(scene,noticeboard.x,1.06,noticeboard.z-0.18,1.04,0.66,0.12);
-  sign(scene,'HELP WANTED','PAID CAFÉ SHIFT · 36 SKA',noticeboard.x,1.06,noticeboard.z-0.11,0.98,0.60,1,'#515144');
-  addBounds(new T.Box3().setFromObject(board));
+  wall(left,cafe.x1,cafe.z1-0.13,cafe.z1+0.13,0,cafe.ceiling);
+  wall(cafe.x0-0.18,cafe.x0,cafe.z0,cafe.z1,0,cafe.ceiling);
+  wall(cafe.x1,cafe.x1+0.18,cafe.z0,cafe.z1,0,cafe.ceiling);
+  wall(cafe.x0,cafe.x1,cafe.z0-0.18,cafe.z0,0,cafe.ceiling);
+  for(const node of cafeArt.scene.children){
+    const bounds=boundsOf(node);
+    if(/^Door_.*_DoorLeaf_/.test(node.name)) cafeObstructions.push(bounds);
+    else if(/^(HeroTable_Top|HeroChair_.*_Seat|BgTable_Top_|BgChair_.*_Seat)/.test(node.name)){
+      bounds.min.y=0;
+      addBounds(bounds,interiorSolids);
+    }
+  }
+  for(const [x,z,y,intensity,color] of [[-1.02,1.48,2.08,12,0xffa657],[0.62,1.62,2.24,14,0xffb46a],[0,-0.35,2.25,6,0xffbd7c],[0.65,3.45,2.1,12,0x6598ff]]){
+    const light=new T.PointLight(color,intensity,9,2);
+    light.position.set(x,y,-z);
+    cafeArt.scene.add(light);
+  }
+  pendant(outdoors,-28,2.55,-19,17);
+  for(const dx of [-0.39,0.39]) plank(outdoors,noticeboard.x+dx,0.53,noticeboard.z-0.18,0.075,0.86,0.1);
+  const board=plank(outdoors,noticeboard.x,1.06,noticeboard.z-0.18,1.04,0.66,0.12);
+  sign(outdoors,'HELP WANTED','PAID CAFÉ SHIFT · 36 SKA',noticeboard.x,1.06,noticeboard.z-0.11,0.98,0.60,1,'#515144');
+  addBounds(boundsOf(board),exteriorSolids);
   const people=new Map<string,Point>();
   const others=citizens.map((c,i)=>{
     const actor=person([0,1,3,2,0][i],[0.94,1.03,0.98,1.05,0.91][i],i+1);scene.add(actor.group);
-    const p:Point={...c.home};people.set(c.id,p);actor.animate(p.x,p.z,0,0,0.016);
+    const p:Point={...c.home};people.set(c.id,p);actor.animate(p.x,ground(p),p.z,0,0,0.016);
     return {c,p,actor,angle:0};
   });
-  let player=person(0,1,0);scene.add(player.group);player.group.visible=false;
+  const player=person(characters.length,1,0);scene.add(player.group);player.group.visible=false;
   const target=new T.Vector3(), desired=new T.Vector3(), eye=new T.Vector3();
   const sightline=new T.Ray(), propHit=new T.Vector3();
   let angle=0, cameraReady=false, previousRoom=0;
-  function blocked(x:number,z:number,r:number,y=0.35) {
-    return solids.some(s=>y>=s.bottom&&y<s.h && x+r>s.x0 && x-r<s.x1 && z+r>s.z0 && z-r<s.z1);
+  function ground(p:Point) {
+    if(isInside(home,p)) return 0.1;
+    if(isInside(cafe,p)) return 0.16;
+    let height=0;
+    for(const b of floorBounds){
+      if(p.x>=b.min.x&&p.x<=b.max.x&&p.z>=b.min.z&&p.z<=b.max.z) height=Math.max(height,b.max.y);
+    }
+    return height;
+  }
+  function blocked(x:number,z:number,r:number,y=0.35,insideCafe=isInside(cafe,{x,z})) {
+    const hits=(s:Solid)=>y>=s.bottom&&y<s.h && x+r>s.x0 && x-r<s.x1 && z+r>s.z0 && z-r<s.z1;
+    return solids.some(hits)||(insideCafe?interiorSolids:exteriorSolids).some(hits);
   }
   function canReach(a:Point,b:Point) {
+    if(isInside(cafe,a)!==isInside(cafe,b)) return false;
     for(let j=1;j<8;j++){
       const t=j/8;
       if(blocked(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t,0.04,1)) return false;
@@ -150,20 +174,18 @@ export async function makeWorld(host:HTMLElement) {
     return true;
   }
   function start(s:PlayerView) {
-    scene.remove(player.group);
-    player=person({local:0,newcomer:3,apprentice:2}[s.background],1,0);
-    scene.add(player.group);
-    player.animate(s.position.x,s.position.z,0,0,0.016);
+    player.group.visible=true;
+    player.animate(s.position.x,ground(s.position),s.position.z,0,0,0.016);
     for(const npc of others) Object.assign(npc.p,routine(npc.c,s.time).target);
     angle=0;cameraReady=false;
   }
-  function propClearance(at:T.Vector3) {
+  function propClearance(at:T.Vector3,bounds:T.Box3[]) {
     const distance=sightline.direction.subVectors(at,target).length();
     if(distance<0.001) return 1;
     sightline.origin.copy(target);
     sightline.direction.divideScalar(distance);
     let limit=distance;
-    for(const b of obstructionBounds) {
+    for(const b of bounds) {
       if(b.containsPoint(target)) continue;
       if(sightline.intersectBox(b,propHit)) limit=Math.min(limit,Math.max(0.34,target.distanceTo(propHit)-0.18));
     }
@@ -181,7 +203,7 @@ export async function makeWorld(host:HTMLElement) {
     if(talking && people.has(talking)){
       const other=people.get(talking)!;angle=Math.atan2(other.x-p.x,other.z-p.z);
     }
-    player.animate(p.x,p.z,angle,moving?speed:0,dt);
+    player.animate(p.x,ground(p),p.z,angle,moving?speed:0,dt);
     for(const npc of others) {
       const t=routine(npc.c,s.time).target,dx=t.x-npc.p.x,dz=t.z-npc.p.z, d=Math.hypot(dx,dz);
       const moving=d>0.05 && talking!==npc.c.id;
@@ -189,19 +211,22 @@ export async function makeWorld(host:HTMLElement) {
         const f=Math.min(1,dt*(npc.c.id==='cit-4'?1.6:1.05)/d);
         npc.p.x+=dx*f;npc.p.z+=dz*f;npc.angle=Math.atan2(dx,dz);
       } else if(talking===npc.c.id) npc.angle=Math.atan2(p.x-npc.p.x,p.z-npc.p.z);
-      npc.actor.animate(npc.p.x,npc.p.z,npc.angle,moving?1.15:0,dt);
+      npc.actor.animate(npc.p.x,ground(npc.p),npc.p.z,npc.angle,moving?1.15:0,dt);
+      npc.actor.group.visible=isInside(cafe,npc.p)===isInside(cafe,p);
     }
     const inside=isInside(home,p)?home:isInside(cafe,p)?cafe:null;
     const room=inside===home?1:inside===cafe?2:0;
+    outdoors.visible=room!==2;
+    cafeArt.scene.visible=room===2;
     rendering.setDusk(room===2,dt);
     const speaker=talking?people.get(talking):undefined;
-    target.set(p.x,1.20,p.z);
+    target.set(p.x,1.20+ground(p),p.z);
     const len=inside?2.85:4.15;
-    desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
+    desired.set(p.x+Math.sin(yaw)*Math.cos(pitch)*len,1.44+ground(p)+Math.sin(pitch)*len,p.z+Math.cos(yaw)*Math.cos(pitch)*len);
     if(speaker){
       const a=Math.atan2(p.x-speaker.x,p.z-speaker.z)+0.52;
-      target.set(speaker.x,1.49,speaker.z);
-      desired.set(speaker.x+Math.sin(a)*1.68,1.57,speaker.z+Math.cos(a)*1.68);
+      target.set(speaker.x,1.49+ground(speaker),speaker.z);
+      desired.set(speaker.x+Math.sin(a)*1.68,1.57+ground(speaker),speaker.z+Math.cos(a)*1.68);
     }
     if(inside){
       desired.x=T.MathUtils.clamp(desired.x,inside.x0+0.24,inside.x1-0.24);
@@ -209,12 +234,12 @@ export async function makeWorld(host:HTMLElement) {
       desired.y=Math.min(inside.ceiling-0.19,desired.y);
     }
     function cameraClearance(at:T.Vector3) {
-      let clearance=propClearance(at);
+      let clearance=propClearance(at,room===2?cafeObstructions:obstructionBounds);
       for(let j=1;j<=20;j++){
         const t=j/20;
         if(t>=clearance) break;
         eye.copy(target).lerp(at,t);
-        if(blocked(eye.x,eye.z,0.12,eye.y)) {clearance=Math.max(0.075,(j-2)/20);break;}
+        if(blocked(eye.x,eye.z,0.12,eye.y,room===2)) {clearance=Math.max(0.075,(j-2)/20);break;}
       }
       return clearance;
     }
@@ -230,8 +255,8 @@ export async function makeWorld(host:HTMLElement) {
     restorePosition: (point:Point)=>recoverPosition(point,blocked),
     preview(now:number) {
       const wave=Math.sin(now*0.00014)*0.9;
-      camera.position.set(-34+wave,1.9,-2.5+wave*0.35);
-      camera.lookAt(33,3,-0.5);
+      camera.position.set(streetOrigin-10.8+wave,1.85,-0.3+wave*0.24);
+      camera.lookAt(streetOrigin+22,2.85,0.1);
     },
     ...rendering,
   };

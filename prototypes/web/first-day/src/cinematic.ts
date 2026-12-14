@@ -37,8 +37,8 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
   scene.fog=haze;
   scene.add(sky);
   const sun=new T.DirectionalLight(warmSun,3.4);
-  sun.target.position.set(-4,0,-8);
-  sun.position.copy(sun.target.position).add(new T.Vector3(0.77,0.32,0.56).multiplyScalar(75));
+  sun.target.position.set(2,0,0);
+  sun.position.copy(sun.target.position).add(new T.Vector3(-0.58,0.31,0.76).multiplyScalar(75));
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
   Object.assign(sun.shadow.camera,{left:-48,right:48,top:22,bottom:-27,near:1,far:145});
@@ -70,8 +70,9 @@ export function cinematic(host:HTMLElement,scene:T.Scene,camera:T.PerspectiveCam
       haze.density=T.MathUtils.lerp(streetHaze,0.018,dusk);
       scene.backgroundIntensity=T.MathUtils.lerp(0.8,0.24,dusk);
       sky.color.lerpColors(warmSky,cool,dusk);
+      sky.intensity=T.MathUtils.lerp(0.95,0.32,dusk);
       sun.color.lerpColors(warmSun,cool,dusk);
-      sun.intensity=T.MathUtils.lerp(3.4,0.82,dusk);
+      sun.intensity=T.MathUtils.lerp(3.4,0.38,dusk);
       scene.environmentIntensity=T.MathUtils.lerp(0.25,0.12,dusk);
     },
     setQuality(enabled:boolean) {

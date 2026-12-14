@@ -1,8 +1,11 @@
 import * as T from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import streetURL from '../../../../assets/exports/environments/nahrabad_k4_master.glb?url&no-inline';
-import tableURL from '../../../../assets/exports/props/prop_cafe_table.glb?url&no-inline';
+import streetURL from '../../../../assets/blender/nahrabad_street.glb?url&no-inline';
+import streetCollisionURL from '../../../../assets/blender/nahrabad_street_collision.glb?url&no-inline';
+import cafeURL from '../../../../assets/blender/nahrabad_cafe_dusk.glb?url&no-inline';
+import homeSourceURL from '../../../../assets/exports/environments/nahrabad_k4_master.glb?url&no-inline';
+import heroURL from '../../../../assets/characters/nahrabad-hero-01.glb?url&no-inline';
 import shalwarURL from '../../../../assets/exports/characters/citizen_shalwar_kameez.glb?url&no-inline';
 import casualURL from '../../../../assets/exports/characters/citizen_smart_casual.glb?url&no-inline';
 import workURL from '../../../../assets/exports/characters/citizen_workshop_workwear.glb?url&no-inline';
@@ -11,8 +14,8 @@ import { rng } from './sim';
 
 export async function loadArt() {
   const loader=new GLTFLoader();
-  const [street,table,...characters]=await Promise.all([streetURL,tableURL,shalwarURL,casualURL,workURL,formalURL].map(url=>loader.loadAsync(url)));
-  return {street,table,characters};
+  const [street,streetCollision,cafe,homeSource,hero,...characters]=await Promise.all([streetURL,streetCollisionURL,cafeURL,homeSourceURL,heroURL,shalwarURL,casualURL,workURL,formalURL].map(url=>loader.loadAsync(url)));
+  return {street,streetCollision,cafe,homeSource,hero,characters};
 }
 
 const surfaces=['plaster','stone','wood','cloth','tile','metal','asphalt'] as const;
@@ -68,32 +71,58 @@ export function lightMeshes(root:T.Object3D) {
     if(o instanceof T.Mesh) o.castShadow=o.receiveShadow=true;
   });
 }
-export function makePeople(assets:GLTF[]) {
+function heroGait(character:T.Object3D) {
+  character.updateWorldMatrix(true,true);
+  const axis=new T.Vector3(1,0,0).applyQuaternion(character.getWorldQuaternion(new T.Quaternion()));
+  const delta=new T.Quaternion();
+  const limbs=['upperleg01','lowerleg01','upperarm01'].flatMap((name,i)=>['L','R'].map((side,j)=>{
+    const bone=character.getObjectByName(T.PropertyBinding.sanitizeNodeName(name+'.'+side))!;
+    const localAxis=axis.clone().applyQuaternion(bone.getWorldQuaternion(new T.Quaternion()).invert());
+    return {bone,localAxis,kind:i,offset:j*Math.PI,applied:new T.Quaternion()};
+  }));
+  let time=0, strength=0;
+  return (speed:number,dt:number,updateIdle:()=>void)=>{
+    for(const {bone,applied} of limbs) bone.quaternion.multiply(delta.copy(applied).invert());
+    updateIdle();
+    strength=T.MathUtils.damp(strength,Math.min(1,speed/1.6),14,dt);
+    time+=dt*2*Math.PI*T.MathUtils.clamp(speed*0.46,0.8,2.1);
+    for(const {bone,localAxis,kind,offset,applied} of limbs){
+      const wave=Math.sin(time+offset);
+      const bend=kind===0?0.39*wave:kind===1?-0.48*Math.max(0,-wave):-0.25*wave;
+      bone.quaternion.multiply(applied.setFromAxisAngle(localAxis,bend*strength)).normalize();
+    }
+    character.position.y=0.027*strength*(1-Math.cos(time*2));
+  };
+}
+export function makePeople(assets:GLTF[], hero:GLTF) {
   return function person(model:number, scale:number, phase:number) {
-    const asset=assets[model];
+    const isHero=model===assets.length;
+    const asset=isHero?hero:assets[model];
     const group=new T.Group(), turn=new T.Group(), character=clone(asset.scene);
     character.scale.setScalar(scale);
     turn.add(character); group.add(turn);
     lightMeshes(character);
     character.traverse(o=>{if(o instanceof T.SkinnedMesh) o.frustumCulled=false;});
     const mixer=new T.AnimationMixer(character);
-    const rest=mixer.clipAction(T.AnimationClip.findByName(asset.animations,'Idle')!);
-    const stride=mixer.clipAction(T.AnimationClip.findByName(asset.animations,'Walk')!);
+    const rest=mixer.clipAction(T.AnimationClip.findByName(asset.animations,isHero?'Idle_Loop':'Idle')!);
+    const stride=isHero?null:mixer.clipAction(T.AnimationClip.findByName(asset.animations,'Walk')!);
+    const gait=isHero?heroGait(character):null;
     rest.play().time=phase*0.29;
     let walking=false, facing=0;
-    return { group, animate(x:number,z:number,angle:number,speed:number,dt:number) {
-      group.position.set(x,Math.abs(z)>6.3?0.1:0,z);
+    return { group, animate(x:number,y:number,z:number,angle:number,speed:number,dt:number) {
+      group.position.set(x,y,z);
       const delta=Math.atan2(Math.sin(angle-facing),Math.cos(angle-facing));
       facing+=delta*(1-Math.exp(-dt*16));
       turn.rotation.y=facing;
       const moving=speed>0.05;
-      if(moving!==walking){
+      if(stride&&moving!==walking){
         const next=moving?stride:rest, prev=moving?rest:stride;
         next.reset().play(); prev.crossFadeTo(next,0.16,false);
         walking=moving;
       }
-      if(moving) stride.timeScale=T.MathUtils.clamp(speed/1.6,0.6,1.85);
-      mixer.update(dt);
+      if(stride&&moving) stride.timeScale=T.MathUtils.clamp(speed/1.6,0.6,1.85);
+      if(gait) gait(speed,dt,()=>mixer.update(dt));
+      else mixer.update(dt);
     }};
   };
 }
