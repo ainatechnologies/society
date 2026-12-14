@@ -15,6 +15,7 @@ class SOCIETY_API ASocietyMovementGameMode : public AGameModeBase
 public:
     ASocietyMovementGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+    void RespawnAfterFall(APlayerController* Player);
 
 private:
     UPROPERTY()

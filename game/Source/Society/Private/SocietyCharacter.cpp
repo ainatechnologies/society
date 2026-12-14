@@ -1,4 +1,5 @@
 #include "SocietyCharacter.h"
+#include "SocietyMovementGameMode.h"
 #include "SocietyTraversal.h"
 
 #include "Animation/AnimInstance.h"
@@ -111,6 +112,18 @@ ASocietyCharacter::ASocietyCharacter()
     AddPart(TEXT("RightLeg"), RightHip, Cube.Object, FVector(0.0, 0.0, -35.0), FVector(0.15, 0.15, 0.70));
     AddPart(TEXT("LeftArm"), LeftShoulder, Cube.Object, FVector(0.0, 0.0, -22.0), FVector(0.12, 0.12, 0.47));
     AddPart(TEXT("RightArm"), RightShoulder, Cube.Object, FVector(0.0, 0.0, -22.0), FVector(0.12, 0.12, 0.47));
+}
+
+void ASocietyCharacter::FellOutOfWorld(const UDamageType& DamageType)
+{
+    if (APlayerController* Player = Cast<APlayerController>(GetController()))
+    {
+        if (ASocietyMovementGameMode* GameMode = GetWorld()->GetAuthGameMode<ASocietyMovementGameMode>())
+        {
+            GameMode->RespawnAfterFall(Player);
+        }
+    }
+    Super::FellOutOfWorld(DamageType);
 }
 
 void ASocietyCharacter::BeginPlay()

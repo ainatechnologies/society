@@ -22,6 +22,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void PawnClientRestart() override;
     virtual void UnPossessed() override;
+    virtual void FellOutOfWorld(const UDamageType& DamageType) override;
 
 protected:
     virtual void BeginPlay() override;

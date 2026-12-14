@@ -7,10 +7,12 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 ASocietyMovementGameMode::ASocietyMovementGameMode()
@@ -21,6 +23,18 @@ ASocietyMovementGameMode::ASocietyMovementGameMode()
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     BlockMesh = Cube.Object;
     BlockMaterial = Material.Object;
+}
+
+void ASocietyMovementGameMode::RespawnAfterFall(APlayerController* Player)
+{
+    const TWeakObjectPtr<APlayerController> PendingPlayer(Player);
+    GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, PendingPlayer]()
+    {
+        if (APlayerController* Controller = PendingPlayer.Get(); Controller && !Controller->GetPawn())
+        {
+            RestartPlayer(Controller);
+        }
+    }));
 }
 
 void ASocietyMovementGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
