@@ -29,23 +29,29 @@ int main()
     static_assert(ObstructedCameraOffset(25.0f) == 1.0f);
     static_assert(ObstructedCameraOffset(-20.0f) == 1.0f);
 
-    const double CompressedPitch = ObstructedCameraPitch(CameraAimHeight - 136.0, 66.0);
+    constexpr double CompressedHeightDelta = -88.0;
+    const double CompressedPitch = ObstructedCameraPitch(CompressedHeightDelta, 66.0);
     if (std::abs(CompressedPitch - (-53.130102)) > 0.01 ||
-        std::abs(ObstructedCameraPitch(CameraAimHeight - 136.0, 0.0) - (-90.0)) > 0.01)
+        std::abs(ObstructedCameraPitch(CompressedHeightDelta, 0.0) - (-90.0)) > 0.01)
     {
         std::cerr << "Obstructed camera does not aim down at the upper body.\n";
         return EXIT_FAILURE;
     }
 
-    const auto WallAim = ObstructedCameraAim(-90.0, -45.0, 0.0, CameraAimHeight - 136.0, 66.0, 1.0);
-    const auto PartialWallAim = ObstructedCameraAim(-175.0, 175.0, -10.0, CameraAimHeight - 136.0, 66.0, 0.5);
+    const auto WallAim = ObstructedCameraAim(-90.0, -45.0, 0.0, CompressedHeightDelta, 66.0, 1.0);
+    const auto PartialWallAim = ObstructedCameraAim(-175.0, 175.0, -10.0, CompressedHeightDelta, 66.0, 0.5);
     if (WallAim.Yaw != -90.0 || PartialWallAim.Yaw != 180.0 ||
-        std::abs(WallAim.Pitch - CompressedPitch) > 0.01 ||
-        std::abs(PartialWallAim.Pitch - (CompressedPitch - 10.0) / 2.0) > 0.01)
+        WallAim.Pitch != -23.0 || PartialWallAim.Pitch != -21.5 ||
+        ObstructedCameraAim(-90.0, -90.0, -8.0, -88.0, 0.0, 1.0).Pitch != -31.0)
     {
         std::cerr << "Wall camera must blend toward movement yaw along the shortest arc.\n";
         return EXIT_FAILURE;
     }
+
+    static_assert(CameraMeshFade(-1.0) == 1.0f);
+    static_assert(CameraMeshFade(0.0) == 1.0f);
+    static_assert(CameraMeshFade(8.0) == 0.5f);
+    static_assert(CameraMeshFade(16.0) == 0.0f);
 
     const auto YawAtClearance = [](float Clearance)
     {

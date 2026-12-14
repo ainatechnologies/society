@@ -9,7 +9,8 @@ namespace SocietyTraversal
     inline constexpr float JogSpeed = 430.0f;
     inline constexpr float RunSpeed = 650.0f;
     inline constexpr float LookGraceSeconds = 1.35f;
-    inline constexpr float CameraAimHeight = 48.0f;
+    inline constexpr float CameraAimHeight = 72.0f;
+    inline constexpr double MaxObstructionPitchDown = 23.0;
 
     constexpr float GaitSpeed(bool bWalk, bool bSprint)
     {
@@ -51,7 +52,13 @@ namespace SocietyTraversal
     {
         const double AimPitch = ObstructedCameraPitch(HeightToUpperBody, std::max(0.0, ForwardToUpperBody));
         const double YawDelta = std::remainder(ControlYaw - ViewYaw, 360.0);
-        return {ViewYaw + YawDelta * Alpha, ViewPitch + (AimPitch - ViewPitch) * Alpha};
+        const double PitchDelta = std::clamp(AimPitch - ViewPitch, -MaxObstructionPitchDown, 0.0);
+        return {ViewYaw + YawDelta * Alpha, ViewPitch + PitchDelta * Alpha};
+    }
+
+    constexpr float CameraMeshFade(double CapsuleClearance)
+    {
+        return static_cast<float>(std::clamp((16.0 - CapsuleClearance) / 16.0, 0.0, 1.0));
     }
 
     constexpr bool CanRecenter(float TimeSinceLook, bool bGrounded, float Forward, float Right)

@@ -119,6 +119,10 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     Super::CalcCamera(DeltaTime, OutResult);
     if (!Camera->IsActive() || !CameraArm->IsCollisionFixApplied())
     {
+        if (IsLocallyControlled())
+        {
+            GetMesh()->SetCustomPrimitiveDataFloat(0, 0.0f);
+        }
         return;
     }
 
@@ -130,22 +134,27 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
     const float Alpha = SocietyTraversal::ObstructedCameraOffset(RearClearance);
     if (Alpha <= 0.0f)
     {
+        if (IsLocallyControlled())
+        {
+            GetMesh()->SetCustomPrimitiveDataFloat(0, 0.0f);
+        }
         return;
     }
 
     const FVector ArmOrigin = CameraArm->GetComponentLocation() + CameraArm->TargetOffset;
+    const FVector Right = YawBasis.GetUnitAxis(EAxis::Y);
+    const double ShoulderDelta = FMath::Max(0.0, 44.0 - FVector::DotProduct(OutResult.Location - GetActorLocation(), Right));
     const FVector ShoulderView = OutResult.Location
-        + (YawBasis.GetUnitAxis(EAxis::Y) * 24.0 + FVector::UpVector * 78.0) * Alpha;
+        + (Right * ShoulderDelta + FVector::UpVector * 9.0) * Alpha;
     FHitResult Hit;
     if (GetWorld()->SweepSingleByChannel(Hit, ArmOrigin, ShoulderView, FQuat::Identity,
         CameraArm->ProbeChannel, FCollisionShape::MakeSphere(CameraArm->ProbeSize),
         FCollisionQueryParams(SCENE_QUERY_STAT(ObstructedTraversalCamera), false, this)))
     {
-        if (Hit.bStartPenetrating)
+        if (!Hit.bStartPenetrating)
         {
-            return;
+            OutResult.Location = Hit.Location;
         }
-        OutResult.Location = Hit.Location;
     }
     else
     {
@@ -158,6 +167,20 @@ void ASocietyCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
         ToUpperBody.Z, FVector::DotProduct(ToUpperBody, Forward), Alpha);
     OutResult.Rotation.Pitch = Aim.Pitch;
     OutResult.Rotation.Yaw = Aim.Yaw;
+    OutResult.FOV += 26.0f * Alpha;
+    OutResult.OffCenterProjectionOffset.X -= 0.36 * Alpha;
+
+    if (IsLocallyControlled())
+    {
+        const UCapsuleComponent* Capsule = GetCapsuleComponent();
+        const double Radius = Capsule->GetScaledCapsuleRadius();
+        const double SegmentHalfLength = Capsule->GetScaledCapsuleHalfHeight() - Radius;
+        const FVector Center = Capsule->GetComponentLocation();
+        const FVector Segment = Capsule->GetUpVector() * SegmentHalfLength;
+        const FVector Nearest = FMath::ClosestPointOnSegment(OutResult.Location, Center - Segment, Center + Segment);
+        GetMesh()->SetCustomPrimitiveDataFloat(0, SocietyTraversal::CameraMeshFade(
+            FVector::Distance(OutResult.Location, Nearest) - Radius));
+    }
 }
 
 void ASocietyCharacter::FellOutOfWorld(const UDamageType& DamageType)
