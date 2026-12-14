@@ -33,9 +33,17 @@
       <select id="background" name="background"><option value="local">Old Quarter local</option><option value="newcomer">New to the capital</option><option value="apprentice">Market apprentice</option></select>
       <button class="primary" id="begin" type="submit" disabled>Begin your day <span>→</span></button>
     </form>
-    <div class="intro-footer"><span>01 / A SMALL PROTOTYPE</span><a href="./credits.html" target="_blank" rel="noopener">Credits</a><span>✦</span></div>
+    <div class="intro-footer"><span>01 / A SMALL PROTOTYPE</span><a id="credits-link" href="./credits.txt">Credits</a><span>✦</span></div>
   </main>
 </div>
+<dialog id="asset-credits" aria-labelledby="credits-title">
+  <h2 id="credits-title">Asset credits</h2>
+  <p><cite>Infinite, 3D Head Scan</cite> by Lee Perry-Smith, based on work at Triplegangers.
+    Licensed under <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0 Unported (CC BY 3.0)</a>.</p>
+  <p>Modified for SOCIETY: the bust was trimmed, fitted to the Adeel rig and packed with its color and normal maps as a GLB.</p>
+  <p><a href="https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith">Source files (Three.js distribution)</a> · <a href="./credits.txt">Plain-text attribution</a></p>
+  <form method="dialog"><button type="submit" class="primary">Close credits</button></form>
+</dialog>
 <div id="dialogue" class="overlay dialogue-overlay" hidden>
   <section class="dialogue-card" role="dialog" aria-modal="true" aria-labelledby="speaker" aria-describedby="line">
     <div class="dialogue-head"><div><small id="role"></small><h2 id="speaker"></h2></div><button id="close" aria-label="Close dialogue">×</button></div>

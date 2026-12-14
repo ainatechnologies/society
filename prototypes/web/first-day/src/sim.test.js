@@ -34,9 +34,10 @@ test('the title links to shipped scan credits that match the GLB license', () =>
   const fromProject=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
   const glb=readFileSync(new URL('../art/sairun-head.glb',import.meta.url));
   const {asset}=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
-  assert.match(fromProject('index.html'),/href="\.\/credits\.html"/i);
-  for(const path of ['public/credits.html','public/credits.txt']){
-    const credits=fromProject(path);
+  const title=fromProject('index.html');
+  assert.match(title,/id="credits-link" href="\.\/credits\.txt"/);
+  assert.match(title,/<dialog id="asset-credits"/);
+  for(const credits of [title,fromProject('public/credits.txt')]){
     for(const key of ['source','licenseUrl','license']) assert.ok(credits.includes(asset.extras[key]));
     assert.match(credits,/Lee Perry-Smith/);
     assert.match(credits,/Modified for SOCIETY/);
